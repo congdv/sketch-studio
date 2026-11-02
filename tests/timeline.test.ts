@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compileTimeline, motionAt, sceneDuration } from '../src/engine/timeline.ts';
+import { compileTimeline, elementOrder, moveInOrder, motionAt, sceneDuration } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const project: Project = { id:'test',name:'Test',size:[400,400],paper:'plain',scenes:[
@@ -36,4 +36,40 @@ test('motion starts only after the entrance and repeats predictably',()=>{
 
 test('legacy hold-based scenes include drawing time',()=>{
   assert.ok(sceneDuration({caption:'',hold:1800,elements:[{type:'text',x:0,y:30,text:'Hello'}]})>1800);
+});
+
+test('element order ranks by start time and shares a number on ties',()=>{
+  const anim=(start:number)=>({entrance:'fade' as const,start,duration:300,motion:'none' as const,amount:3,period:2000});
+  const rect=(start?:number)=>({type:'rect' as const,x:0,y:0,w:10,h:10,...(start===undefined?{}:{animation:anim(start)})});
+  const marks=elementOrder({duration:4000,caption:'',elements:[rect(),rect(1000),rect(500),rect(1000)]});
+  assert.deepEqual(marks.map(m=>m.order),[1,3,2,3]);
+  assert.deepEqual(marks.map(m=>m.startMs).slice(1),[1000,500,1000]);
+  assert.equal(marks[0].startMs,0);
+});
+
+const timed=(start:number)=>({type:'rect' as const,x:0,y:0,w:10,h:10,animation:{entrance:'fade' as const,start,duration:300,motion:'none' as const,amount:3,period:2000}});
+
+test('moveInOrder moves a shape into another shape\'s time slot',()=>{
+  const scene={duration:4000,caption:'',elements:[timed(1000),timed(500),timed(2000)]};
+  // Appearance order is B(500), A(1000), C(2000). Move C to the front.
+  const moved=moveInOrder(scene,2,0);
+  const marks=elementOrder({...scene,elements:moved});
+  assert.deepEqual(marks.map(m=>m.startMs),[2000,1000,500]);
+  assert.deepEqual(marks.map(m=>m.order),[3,2,1]);
+});
+
+test('moveInOrder works on automatic shapes and keeps array order',()=>{
+  const rect={type:'rect' as const,x:0,y:0,w:10,h:10};
+  const scene={duration:4000,caption:'',elements:[rect,{...rect,x:5}]};
+  const before=elementOrder(scene);
+  const moved=moveInOrder(scene,1,0);
+  assert.deepEqual(moved.map(e=>e.type==='rect'?e.x:-1),[0,5]);
+  const after=elementOrder({...scene,elements:moved});
+  assert.deepEqual(after.map(m=>m.startMs),[before[1].startMs,before[0].startMs]);
+  assert.deepEqual(after.map(m=>m.order),[2,1]);
+});
+
+test('moveInOrder leaves shapes untouched when nothing moves',()=>{
+  const scene={duration:4000,caption:'',elements:[timed(0),timed(500)]};
+  assert.deepEqual(moveInOrder(scene,1,1),scene.elements);
 });

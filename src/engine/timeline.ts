@@ -83,17 +83,60 @@ function caption(s: Scene,p: Project): string {
   return `<g><rect x="16" y="${y}" width="${p.size[0]-32}" height="${h}" rx="14" fill="${PAPER}" fill-opacity=".94" stroke="#d8d2bd"/>${lines.map((l,i)=>`<text x="${p.size[0]/2}" y="${y+6+38*(i+1)}" text-anchor="middle" font-size="30" font-weight="700">${xml(l)}</text>`).join('')}</g>`;
 }
 
+// Entrance of elements that have no explicit animation: staggered in array order.
+function fallbackAnimations(s: Scene, duration: number): ElementAnimation[] {
+  const t=animationTiming(duration,steps(s));let cursor=0;
+  return s.elements.map(e=>{
+    const count=e.type==='group'?e.elements.length:1;
+    const a={...DEFAULT_ANIMATION,start:cursor,duration:Math.max(1,(t.draw+t.pause)*count-t.pause)};
+    cursor+=(t.draw+t.pause)*count;
+    return a;
+  });
+}
+
+export interface OrderMark { order: number; startMs: number }
+
+// Rank of each element by entrance time (1 = first). Same start time, same rank.
+export function elementOrder(s: Scene): OrderMark[] {
+  const fallback=fallbackAnimations(s,sceneDuration(s));
+  const starts=s.elements.map((e,i)=>(e.animation??fallback[i]).start);
+  const distinct=[...new Set(starts)].sort((a,b)=>a-b);
+  return starts.map(startMs=>({order:distinct.indexOf(startMs)+1,startMs}));
+}
+
+// Sequence of element indexes in the order they appear (ties keep array order).
+function appearanceSequence(s: Scene): number[] {
+  const marks=elementOrder(s);
+  return s.elements.map((_,i)=>i).sort((a,b)=>marks[a].order-marks[b].order||a-b);
+}
+
+// Drag-and-drop reorder: the moved shape takes the start time of the slot it
+// lands in; shapes in between shift one slot. Array order is unchanged.
+//   appearance: [B@0.5s, A@1s, C@2s]  move C to 0  ->  C@0.5s, B@1s, A@2s
+export function moveInOrder(s: Scene, from: number, to: number): SceneElement[] {
+  if(from===to){return s.elements;}
+  const marks=elementOrder(s);
+  const fallback=fallbackAnimations(s,sceneDuration(s));
+  const sequence=appearanceSequence(s);
+  const slots=sequence.map(i=>marks[i].startMs);
+  const next=[...sequence];
+  next.splice(to,0,next.splice(from,1)[0]);
+
+  const elements=[...s.elements];
+  next.forEach((index,position)=>{
+    const element=s.elements[index];
+    if(marks[index].startMs===slots[position]){return;}
+    elements[index]={...element,animation:{...(element.animation??fallback[index]),start:slots[position]}};
+  });
+  return elements;
+}
+
 export function compileTimeline(project: Project) {
   let start=0;
   const scenes=project.scenes.map((s,index)=>{
     const duration=sceneDuration(s);const offset=start;start+=duration;
-    const t=animationTiming(duration,steps(s));let cursor=0;
-    const painters=s.elements.map((e,i)=>{
-      const count=e.type==='group'?e.elements.length:1;
-      const fallback={...DEFAULT_ANIMATION,start:cursor,duration:Math.max(1,(t.draw+t.pause)*count-t.pause)};
-      cursor+=(t.draw+t.pause)*count;
-      return elementPainter(e,1+index*10000+i*300,e.animation??fallback);
-    });
+    const fallback=fallbackAnimations(s,duration);
+    const painters=s.elements.map((e,i)=>elementPainter(e,1+index*10000+i*300,e.animation??fallback[i]));
     return {scene:s,index,offset,duration,painters};
   });
   const locate=(time:number)=>{

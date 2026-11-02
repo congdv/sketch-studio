@@ -4,6 +4,8 @@ import { JsonEditor } from "./components/JsonEditor";
 import { ProjectBar } from "./components/ProjectBar";
 import { SceneTabs } from "./components/SceneTabs";
 import { StageView } from "./components/StageView";
+import { BadgeMode } from "./components/badgeMode";
+import { elementOrder } from "./engine/timeline";
 import { Inspector } from './components/Inspector';
 import { moveElement } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
@@ -34,6 +36,7 @@ export default function App() {
   const [generationBusy, setGenerationBusy] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [badgeMode, setBadgeMode] = useState<BadgeMode>(BadgeMode.Off);
   const returnScene = useRef(0);
   const stage = useRef<Stage | null>(null);
   const [mediaOwner,setMediaOwner]=useState<'narration'|'music'|null>(null);
@@ -108,16 +111,6 @@ export default function App() {
     updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
       ? { ...s, elements: [...s.elements, instance] } : s) });
     setSelected(scene.elements.length);
-  }
-
-  function reorderElement(direction: number) {
-    if (selected === null) { return; }
-    const elements = [...project.scenes[sceneIndex].elements];
-    const target = selected + direction;
-    if (target < 0 || target >= elements.length) { return; }
-    [elements[selected], elements[target]] = [elements[target], elements[selected]];
-    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex ? { ...s, elements } : s) });
-    setSelected(target);
   }
 
   function goTo(i: number) {
@@ -237,6 +230,7 @@ export default function App() {
         <StageView ratio={ratio} onReady={onReady} size={project.size}
           sceneKey={`${draft ? 'component' : 'project'}:${project.id}:${sceneIndex}`}
           elements={project.scenes[sceneIndex].elements} selected={selected}
+          marks={elementOrder(project.scenes[sceneIndex])} badgeMode={badgeMode}
           editing={!recording && !previewing && !generationBusy && !mediaBusy} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
             const c = components.find((item) => item.id === id);
@@ -285,6 +279,13 @@ export default function App() {
             onPlayAll={playAll}
             onRecord={() => setRecording(true)}
           />}
+          <label>Order badges
+            <select value={badgeMode} onChange={(e) => setBadgeMode(e.target.value as BadgeMode)}>
+              <option value={BadgeMode.Off}>Off</option>
+              <option value={BadgeMode.Order}>Order (1, 2, 3)</option>
+              <option value={BadgeMode.OrderTime}>Order + start time</option>
+            </select>
+          </label>
           <div className="hint">Keys: space/→ next · ← prev · R replay · Esc leave record mode</div>
           {previewing && <button onClick={() => selectElement(null)}>Stop playback & edit</button>}
           {!draft&&<section className="timelinePanel">
@@ -305,7 +306,7 @@ export default function App() {
           </div>
           <p className="hint">Click a shape to select; drag to move. Inherited shapes are edited in their original scene.</p>
           <Inspector scene={project.scenes[sceneIndex]} selected={selected} onSelect={selectElement}
-            mode={draft ? 'component' : 'scene'} onReorder={reorderElement}
+            mode={draft ? 'component' : 'scene'}
             onEditComponent={(id) => {
               const c = components.find((item) => item.id === id);
               if (c) { openComponent(c); }

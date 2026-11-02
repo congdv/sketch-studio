@@ -2,7 +2,21 @@ import { useEffect, useRef, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
 import { bounds, moveElement } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
+import type { OrderMark } from '../engine/timeline';
+import { BadgeMode } from './badgeMode';
 import { COMPONENT_DRAG } from '../engine/components';
+
+const BADGE_HEIGHT = 28;
+const BADGE_CHAR_WIDTH = 12;
+const BADGE_PADDING = 16;
+const MS_PER_SECOND = 1000;
+
+function badgeLabel(mark: OrderMark, mode: BadgeMode): string {
+  if (mode === BadgeMode.OrderTime) {
+    return `${mark.order} · ${(mark.startMs / MS_PER_SECOND).toFixed(1)}s`;
+  }
+  return String(mark.order);
+}
 
 interface Props {
   ratio: string;
@@ -12,12 +26,14 @@ interface Props {
   elements: SceneElement[];
   selected: number | null;
   editing: boolean;
+  marks: OrderMark[];
+  badgeMode: BadgeMode;
   onSelect: (index: number | null) => void;
   onMove: (index: number, element: SceneElement) => void;
   onDropComponent?: (id: string, point: Point) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, editing, onSelect, onMove, onDropComponent }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, editing, marks, badgeMode, onSelect, onMove, onDropComponent }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
 
@@ -75,12 +91,25 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             return <rect key={i} data-index={i} x={b.x - padding} y={b.y - padding}
               width={b.w + padding * 2} height={b.h + padding * 2}
               className={selected === i ? 'shapeHit selected' : 'shapeHit'}
-              role="button" tabIndex={0} aria-label={`Select ${el.type} ${i + 1}`}
+              role="button" tabIndex={0} aria-label={`Select ${el.type} ${marks[i]?.order ?? i + 1}`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault(); e.stopPropagation(); onSelect(i);
                 }
               }} />;
+          })}
+          {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
+            const mark = marks[i];
+            if (!mark) { return null; }
+
+            // Pill at the element's top-left corner, drawn above hit areas.
+            const b = bounds(el);
+            const label = badgeLabel(mark, badgeMode);
+            const width = Math.max(BADGE_HEIGHT, label.length * BADGE_CHAR_WIDTH + BADGE_PADDING);
+            return <g key={`badge-${i}`} className="orderBadge" aria-hidden="true">
+              <rect x={b.x} y={b.y - BADGE_HEIGHT / 2} width={width} height={BADGE_HEIGHT} rx={BADGE_HEIGHT / 2} />
+              <text x={b.x + width / 2} y={b.y + 6} textAnchor="middle">{label}</text>
+            </g>;
           })}
         </svg>
       )}

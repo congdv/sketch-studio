@@ -13,6 +13,9 @@ body { background: #e9e4d2; font-family: system-ui, sans-serif; color: var(--ink
 .shapeHit:hover, .shapeHit:focus { stroke: var(--accent); stroke-dasharray: 5 4; outline: none; }
 .shapeHit.selected { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
 .shapeHit:active { cursor: grabbing; }
+.orderBadge { pointer-events: none; }
+.orderBadge rect { fill: var(--accent); }
+.orderBadge text { fill: #fff; font: 700 18px Gaegu, cursive; }
 
 .panel { width: 400px; display: flex; flex-direction: column; gap: 10px; padding: 14px;
          background: #fbf9f1; border-left: 1px solid var(--line); overflow: auto; }
@@ -42,7 +45,8 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; min-wi
 .check input { width: auto; flex: none; }
 textarea.captionInput { min-height: 60px; width: 100%; font: inherit; white-space: normal; }
 .shapeList { display: flex; flex-direction: column; gap: 4px; max-height: 170px; overflow: auto; }
-.shapeList button { display: flex; gap: 12px; text-align: left; }
+.shapeList button { display: flex; gap: 12px; text-align: left; cursor: grab; }
+.shapeList button.dropTarget { border-top: 3px solid var(--accent); }
 .shapeList span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 details { border-top: 1px solid var(--line); padding-top: 12px; }
 summary { cursor: pointer; font-size: 13px; margin-bottom: 10px; }
