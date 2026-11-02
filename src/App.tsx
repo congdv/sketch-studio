@@ -5,6 +5,8 @@ import { ProjectBar } from "./components/ProjectBar";
 import { SceneTabs } from "./components/SceneTabs";
 import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
+import { PenPanel } from "./components/PenPanel";
+import { strokeToPath } from "./engine/stroke";
 import { elementOrder } from "./engine/timeline";
 import { Inspector } from './components/Inspector';
 import { moveElement } from './engine/geometry';
@@ -23,6 +25,8 @@ import { loadComponents, saveComponents } from './store/components';
 import type { DrawingComponent, Point } from './engine/types';
 
 
+const DEFAULT_PEN_WIDTH = 3;
+
 export default function App() {
   const [projects, setProjects] = useState<Project[]>(loadProjects);
   const [currentId, setCurrentId] = useState(() => loadCurrentId(projects));
@@ -37,6 +41,10 @@ export default function App() {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [badgeMode, setBadgeMode] = useState<BadgeMode>(BadgeMode.Off);
+  const [penOn, setPenOn] = useState(false);
+  const [penColor, setPenColor] = useState('ink');
+  const [penWidth, setPenWidth] = useState(DEFAULT_PEN_WIDTH);
+  const [lastStroke, setLastStroke] = useState<{ key: string; index: number } | null>(null);
   const returnScene = useRef(0);
   const stage = useRef<Stage | null>(null);
   const [mediaOwner,setMediaOwner]=useState<'narration'|'music'|null>(null);
@@ -163,6 +171,25 @@ export default function App() {
     setSelected(null);
   }
 
+  function addStroke(points: Point[]) {
+    const el = strokeToPath(points, { color: penColor, width: penWidth });
+    if (!el) { return; }
+
+    const index = project.scenes[sceneIndex].elements.length;
+    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
+      ? { ...s, elements: [...s.elements, el] } : s) });
+    setLastStroke({ key: sceneKey, index });
+    setSelected(index);
+  }
+
+  function undoStroke() {
+    if (!canUndoStroke || !lastStroke) { return; }
+    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
+      ? { ...s, elements: s.elements.filter((_, j) => j !== lastStroke.index) } : s) });
+    setLastStroke(null);
+    setSelected(null);
+  }
+
   function addElement() {
     const scenes = project.scenes.map((s, i) =>
       i === sceneIndex ? { ...s, elements: [...s.elements, structuredClone(TEMPLATES[elType])] } : s,
@@ -223,12 +250,15 @@ export default function App() {
   });
 
   const ratio = `${project.size[0]} / ${project.size[1]}`;
+  const sceneKey = `${draft ? 'component' : 'project'}:${project.id}:${sceneIndex}`;
+  const sceneElements = project.scenes[sceneIndex].elements;
+  const canUndoStroke = lastStroke?.key === sceneKey && lastStroke.index === sceneElements.length - 1;
 
   return (
     <div className={recording ? "app record" : "app"}>
       <div className="stageWrap">
         <StageView ratio={ratio} onReady={onReady} size={project.size}
-          sceneKey={`${draft ? 'component' : 'project'}:${project.id}:${sceneIndex}`}
+          sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
           elements={project.scenes[sceneIndex].elements} selected={selected}
           marks={elementOrder(project.scenes[sceneIndex])} badgeMode={badgeMode}
           editing={!recording && !previewing && !generationBusy && !mediaBusy} onSelect={selectElement} onMove={updateElement}
@@ -304,6 +334,8 @@ export default function App() {
             </select>
             <button onClick={addElement}>+ Add to scene</button>
           </div>
+          <PenPanel on={penOn} color={penColor} width={penWidth} canUndo={canUndoStroke}
+            onToggle={() => setPenOn(!penOn)} onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} />
           <p className="hint">Click a shape to select; drag to move. Inherited shapes are edited in their original scene.</p>
           <Inspector scene={project.scenes[sceneIndex]} selected={selected} onSelect={selectElement}
             mode={draft ? 'component' : 'scene'}

@@ -1,9 +1,11 @@
-import { useEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
 import { bounds, moveElement } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
+import type { PenStyle } from '../engine/stroke';
+import { resolveColor } from '../engine/palette';
 import { COMPONENT_DRAG } from '../engine/components';
 
 const BADGE_HEIGHT = 28;
@@ -28,13 +30,17 @@ interface Props {
   editing: boolean;
   marks: OrderMark[];
   badgeMode: BadgeMode;
+  pen: PenStyle | null;
+  onStroke: (points: Point[]) => void;
   onSelect: (index: number | null) => void;
   onMove: (index: number, element: SceneElement) => void;
   onDropComponent?: (id: string, point: Point) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, editing, marks, badgeMode, onSelect, onMove, onDropComponent }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const stroke = useRef<Point[] | null>(null);
+  const [live, setLive] = useState<Point[]>([]);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
 
   useEffect(() => {
@@ -51,6 +57,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
 
   function start(e: PointerEvent<SVGSVGElement>) {
     if (e.button !== 0) { return; }
+    if (pen) {
+      stroke.current = [point(e)];
+      setLive(stroke.current);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const target = (e.target as SVGElement).closest('[data-index]');
     if (!target) { onSelect(null); return; }
     const index = Number(target.getAttribute('data-index'));
@@ -59,11 +71,18 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     onSelect(index);
   }
 
+  function finishStroke() {
+    const points = stroke.current;
+    stroke.current = null;
+    setLive([]);
+    if (points) { onStroke(points); }
+  }
+
   return (
     <div className="canvas" style={{ aspectRatio: ratio }}>
       <svg ref={svgRef} className="stage" aria-label="Scene preview" />
       {editing && (
-        <svg className="canvasOverlay" viewBox={`0 0 ${size[0]} ${size[1]}`}
+        <svg className={pen ? "canvasOverlay penActive" : "canvasOverlay"} viewBox={`0 0 ${size[0]} ${size[1]}`}
           onDragOver={(e) => {
             if (!onDropComponent || !e.dataTransfer.types.includes(COMPONENT_DRAG)) { return; }
             e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
@@ -77,13 +96,18 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
           }}
           aria-label="Visual canvas editor" onPointerDown={start}
           onPointerMove={(e) => {
+            if (stroke.current) {
+              stroke.current = [...stroke.current, point(e)];
+              setLive(stroke.current);
+              return;
+            }
             if (!drag.current || drag.current.sceneKey !== sceneKey) { drag.current = null; return; }
             const [x, y] = point(e);
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={() => { drag.current = null; }}
-          onPointerCancel={() => { drag.current = null; }}
+          onPointerUp={() => { drag.current = null; finishStroke(); }}
+          onPointerCancel={() => { drag.current = null; stroke.current = null; setLive([]); }}
           onLostPointerCapture={() => { drag.current = null; }}>
           {elements.map((el, i) => {
             const b = bounds(el);
@@ -98,6 +122,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
                 }
               }} />;
           })}
+          {pen && live.length > 1 && <polyline points={live.map((p) => p.join(',')).join(' ')} fill="none"
+            stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
           {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
             const mark = marks[i];
             if (!mark) { return null; }
