@@ -1,0 +1,38 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { EventEmitter } from 'node:events';
+import { agentApi } from '../server/api.ts';
+
+// Exercise the HTTP boundary without opening a listening socket or invoking an agent.
+async function request(headers: Record<string, string>, body = '{}') {
+  const plugin = agentApi();
+  let middleware: (req: unknown, res: unknown, next: () => void) => void;
+  (plugin.configureServer as Function)({ middlewares: { use(fn: typeof middleware) { middleware = fn; } } });
+  return new Promise<{ status: number; body: { error: string } }>((resolve, reject) => {
+    const req = Object.assign(Readable.from([body]), { url: '/api/agents/generate', method: 'POST', headers });
+    const res = Object.assign(new EventEmitter(), {
+      status: 0,
+      writeHead(status: number) { this.status = status; },
+      end(text: string) { resolve({ status: this.status, body: JSON.parse(text) }); },
+    });
+    middleware(req, res, () => reject(new Error('Unexpected route fallthrough')));
+  });
+}
+
+test('agent endpoint rejects cross-origin and non-local hosts', async () => {
+  assert.equal((await request({ host: '127.0.0.1:5173', origin: 'https://example.com' })).status, 403);
+  assert.equal((await request({ host: 'example.com' })).status, 403);
+});
+
+test('agent endpoint requires JSON and rejects oversized input', async () => {
+  assert.equal((await request({ host: 'localhost:5173' })).status, 415);
+  assert.equal((await request({ host: 'localhost:5173', 'content-type': 'application/json' }, 'x'.repeat(256001))).status, 413);
+});
+
+test('invalid requests never reach the agent process', async () => {
+  const result = await request({ host: 'localhost:5173', origin: 'http://localhost:5173', 'content-type': 'application/json' },
+    JSON.stringify({ provider: 'sh', prompt: 'run anything' }));
+  assert.equal(result.status, 400);
+  assert.equal(result.body.error, 'Choose Codex or Claude Code');
+});

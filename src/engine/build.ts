@@ -1,0 +1,93 @@
+import type { Options } from "roughjs/bin/core";
+import type { RoughSVG } from "roughjs/bin/svg";
+import { NO_COLOR, PALETTE, resolveColor } from "./palette";
+import type { ArrowEl, SceneElement, TextEl } from "./types";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const DEFAULT_WIDTH = 3;
+const DEFAULT_ROUGH = 1.2;
+const DEFAULT_TEXT_SIZE = 32;
+const ARROW_HEAD = 22;
+const ARROW_SPREAD = Math.PI / 7;
+
+type Styled = Extract<SceneElement, { stroke?: string }>;
+
+export function svgEl(tag: string, attrs: Record<string, string | number> = {}): SVGElement {
+  const el = document.createElementNS(SVG_NS, tag);
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+  return el;
+}
+
+export function textNode(
+  x: number,
+  y: number,
+  str: string,
+  size: number,
+  fill: string,
+  weight = 400,
+  anchor = "start",
+): SVGElement {
+  const t = svgEl("text", { x, y, "font-size": size, "font-weight": weight, fill, "text-anchor": anchor });
+  t.textContent = str;
+  return t;
+}
+
+function roughOpts(e: Styled): Options {
+  const fill = resolveColor(e.fill);
+  const hasFill = fill !== NO_COLOR;
+  return {
+    stroke: resolveColor(e.stroke, PALETTE.ink),
+    strokeWidth: e.width ?? DEFAULT_WIDTH,
+    roughness: e.rough ?? DEFAULT_ROUGH,
+    ...(hasFill ? { fill, fillStyle: "solid" } : {}),
+  };
+}
+
+function arrow(rc: RoughSVG, e: ArrowEl): SVGElement {
+  const [x1, y1] = e.from;
+  const [x2, y2] = e.to;
+  const opts = roughOpts(e);
+  const g = svgEl("g");
+  g.appendChild(rc.line(x1, y1, x2, y2, opts));
+
+  // Head: two strokes angled back from the tip.
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  [angle + Math.PI - ARROW_SPREAD, angle + Math.PI + ARROW_SPREAD].forEach((a) => {
+    g.appendChild(rc.line(x2, y2, x2 + ARROW_HEAD * Math.cos(a), y2 + ARROW_HEAD * Math.sin(a), opts));
+  });
+  return g;
+}
+
+function label(e: TextEl): SVGElement {
+  return textNode(e.x, e.y, e.text, e.size ?? DEFAULT_TEXT_SIZE, resolveColor(e.color, PALETTE.ink), e.weight);
+}
+
+// Returns null for unknown types: user JSON may be wrong.
+export function buildElement(rc: RoughSVG, e: SceneElement): SVGElement | null {
+  switch (e.type) {
+    case 'group': {
+      const g = svgEl('g', { transform: `translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})` });
+      e.elements.forEach((child) => {
+        const node = buildElement(rc, child);
+        if (node) { g.appendChild(node); }
+      });
+      return g;
+    }
+    case "rect":
+      return rc.rectangle(e.x, e.y, e.w, e.h, roughOpts(e));
+    case "ellipse":
+      return rc.ellipse(e.cx, e.cy, e.w, e.h, roughOpts(e));
+    case "polygon":
+      return rc.polygon(e.points, roughOpts(e));
+    case "line":
+      return rc.line(e.x1, e.y1, e.x2, e.y2, roughOpts(e));
+    case "path":
+      return rc.linearPath(e.points, roughOpts(e));
+    case "arrow":
+      return arrow(rc, e);
+    case "text":
+      return label(e);
+    default:
+      return null;
+  }
+}
