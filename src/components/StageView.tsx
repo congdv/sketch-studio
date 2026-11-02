@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
-import { bounds, moveElement } from '../engine/geometry';
+import { bounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
@@ -8,6 +8,8 @@ import type { PenStyle } from '../engine/stroke';
 import { resolveColor } from '../engine/palette';
 import { COMPONENT_DRAG } from '../engine/components';
 
+const HANDLE_RADIUS_PX = 6;
+const INSERT_DISTANCE_PX = 10;
 const BADGE_HEIGHT = 28;
 const BADGE_CHAR_WIDTH = 12;
 const BADGE_PADDING = 16;
@@ -39,8 +41,11 @@ interface Props {
 
 export function StageView({ ratio, onReady, size, sceneKey, elements, selected, editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  // Canvas units per screen pixel, so handles stay the same size on any canvas.
+  const [unit, setUnit] = useState(1);
   const stroke = useRef<Point[] | null>(null);
   const [live, setLive] = useState<Point[]>([]);
+  const handleDrag = useRef<{ sceneKey: string; index: number; point: number; element: SceneElement } | null>(null);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
 
   useEffect(() => {
@@ -48,6 +53,17 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
       onReady(new Stage(svgRef.current));
     }
   }, [onReady]);
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) { return; }
+
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth > 0) { setUnit(size[0] / el.clientWidth); }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [size]);
 
   function point(e: PointerEvent<SVGSVGElement>): Point {
     const svg = e.currentTarget;
@@ -63,12 +79,35 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
+    const handle = (e.target as SVGElement).closest('[data-handle]');
+    if (handle && selected !== null) {
+      handleDrag.current = { sceneKey, index: selected, point: Number(handle.getAttribute('data-handle')), element: structuredClone(elements[selected]) };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const target = (e.target as SVGElement).closest('[data-index]');
     if (!target) { onSelect(null); return; }
     const index = Number(target.getAttribute('data-index'));
     drag.current = { sceneKey, index, start: point(e), element: structuredClone(elements[index]) };
     e.currentTarget.setPointerCapture(e.pointerId);
     onSelect(index);
+  }
+
+  // Double-click a handle to remove its point, or a line to add a point there.
+  function editPoints(e: MouseEvent<SVGSVGElement>) {
+    if (pen || selected === null) { return; }
+
+    const handle = (e.target as SVGElement).closest('[data-handle]');
+    if (handle) {
+      onMove(selected, removePoint(elements[selected], Number(handle.getAttribute('data-handle'))));
+      return;
+    }
+
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
+    const near = nearestSegment(elements[selected], [p.x, p.y]);
+    if (near && near.distance <= INSERT_DISTANCE_PX * unit) {
+      onMove(selected, insertPoint(elements[selected], near.index, [p.x, p.y]));
+    }
   }
 
   function finishStroke() {
@@ -101,14 +140,21 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               setLive(stroke.current);
               return;
             }
+            if (handleDrag.current) {
+              if (handleDrag.current.sceneKey !== sceneKey) { handleDrag.current = null; return; }
+              const { index, point: pointIndex, element } = handleDrag.current;
+              onMove(index, movePoint(element, pointIndex, point(e)));
+              return;
+            }
             if (!drag.current || drag.current.sceneKey !== sceneKey) { drag.current = null; return; }
             const [x, y] = point(e);
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={() => { drag.current = null; finishStroke(); }}
-          onPointerCancel={() => { drag.current = null; stroke.current = null; setLive([]); }}
-          onLostPointerCapture={() => { drag.current = null; }}>
+          onPointerUp={() => { drag.current = null; handleDrag.current = null; finishStroke(); }}
+          onPointerCancel={() => { drag.current = null; handleDrag.current = null; stroke.current = null; setLive([]); }}
+          onLostPointerCapture={() => { drag.current = null; handleDrag.current = null; }}
+          onDoubleClick={editPoints}>
           {elements.map((el, i) => {
             const b = bounds(el);
             const padding = 6;
@@ -124,6 +170,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
           })}
           {pen && live.length > 1 && <polyline points={live.map((p) => p.join(',')).join(' ')} fill="none"
             stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
+          {!pen && selected !== null && shapePoints(elements[selected])?.map(([x, y], i) =>
+            <circle key={`handle-${i}`} data-handle={i} cx={x} cy={y} r={HANDLE_RADIUS_PX * unit} className="pointHandle" />)}
           {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
             const mark = marks[i];
             if (!mark) { return null; }

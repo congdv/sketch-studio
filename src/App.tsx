@@ -336,7 +336,7 @@ export default function App() {
           </div>
           <PenPanel on={penOn} color={penColor} width={penWidth} canUndo={canUndoStroke}
             onToggle={() => setPenOn(!penOn)} onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} />
-          <p className="hint">Click a shape to select; drag to move. Inherited shapes are edited in their original scene.</p>
+          <p className="hint">Click a shape to select; drag to move. Drag a point to reshape; double-click a line to add a point, a point to remove it. Inherited shapes are edited in their original scene.</p>
           <Inspector scene={project.scenes[sceneIndex]} selected={selected} onSelect={selectElement}
             mode={draft ? 'component' : 'scene'}
             onEditComponent={(id) => {

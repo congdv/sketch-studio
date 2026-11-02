@@ -48,3 +48,62 @@ export function bounds(e: SceneElement): Bounds {
     }
   }
 }
+
+const MIN_PATH_POINTS = 2;
+const MIN_POLYGON_POINTS = 3;
+
+// Editable points of line-like shapes; null for shapes edited by size or text.
+export function shapePoints(e: SceneElement): Point[] | null {
+  switch (e.type) {
+    case 'line': return [[e.x1, e.y1], [e.x2, e.y2]];
+    case 'arrow': return [e.from, e.to];
+    case 'path':
+    case 'polygon': return e.points;
+    default: return null;
+  }
+}
+
+export function movePoint(e: SceneElement, index: number, point: Point): SceneElement {
+  switch (e.type) {
+    case 'line': return index === 0 ? { ...e, x1: point[0], y1: point[1] } : { ...e, x2: point[0], y2: point[1] };
+    case 'arrow': return index === 0 ? { ...e, from: point } : { ...e, to: point };
+    case 'path':
+    case 'polygon': return { ...e, points: e.points.map((p, i) => i === index ? point : p) };
+    default: return e;
+  }
+}
+
+// Insert after `segment`; a polygon's last segment closes back to its first point.
+export function insertPoint(e: SceneElement, segment: number, point: Point): SceneElement {
+  if (e.type !== 'path' && e.type !== 'polygon') { return e; }
+  return { ...e, points: [...e.points.slice(0, segment + 1), point, ...e.points.slice(segment + 1)] };
+}
+
+export function removePoint(e: SceneElement, index: number): SceneElement {
+  if (e.type !== 'path' && e.type !== 'polygon') { return e; }
+
+  const min = e.type === 'path' ? MIN_PATH_POINTS : MIN_POLYGON_POINTS;
+  if (e.points.length <= min) { return e; }
+  return { ...e, points: e.points.filter((_, i) => i !== index) };
+}
+
+function distanceToSegment([px, py]: Point, [ax, ay]: Point, [bx, by]: Point): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+// Closest edge of a path or polygon to `point`, for adding a point there.
+export function nearestSegment(e: SceneElement, point: Point): { index: number; distance: number } | null {
+  if (e.type !== 'path' && e.type !== 'polygon') { return null; }
+
+  const count = e.type === 'polygon' ? e.points.length : e.points.length - 1;
+  let best: { index: number; distance: number } | null = null;
+  for (let i = 0; i < count; i++) {
+    const distance = distanceToSegment(point, e.points[i], e.points[(i + 1) % e.points.length]);
+    if (!best || distance < best.distance) { best = { index: i, distance }; }
+  }
+  return best;
+}

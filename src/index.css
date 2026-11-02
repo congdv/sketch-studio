@@ -85,3 +85,5 @@ progress { width: 100%; }
 .penPanel { display: flex; flex-direction: column; gap: 6px; }
 .penColor { display: flex; align-items: center; gap: 6px; }
 .penColor i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #8a8a8a; flex: none; }
+.pointHandle { fill: #fff; stroke: var(--accent); stroke-width: 2; cursor: move; }
+.pointHandle:hover { fill: var(--accent); }
