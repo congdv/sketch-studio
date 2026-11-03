@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { DrawingComponent } from '../engine/types';
 import { generateComponent, getAgents, type Provider } from '../store/generation';
 import { COMPONENT_DRAG } from '../engine/components';
+import { Button, Card, Segmented } from './ui';
+import { Variant } from './variant';
+
+const AGENTS: { value: Provider; label: string }[] = [
+  { value: 'claude', label: 'Claude Code' },
+  { value: 'codex', label: 'Codex' },
+];
 
 interface Props {
   components: DrawingComponent[];
@@ -13,6 +20,7 @@ interface Props {
   onBusy: (busy: boolean) => void;
 }
 
+// AI drawing card plus saved components. In the component editor, only the AI card (refine).
 export function ComponentLibrary({ components, draft, onNew, onOpen, onPlace, onGenerate, onBusy }: Props) {
   const [prompt, setPrompt] = useState('');
   const [provider, setProvider] = useState<Provider>('codex');
@@ -38,30 +46,42 @@ export function ComponentLibrary({ components, draft, onNew, onOpen, onPlace, on
     } finally { setBusy(false); onBusy(false); abort.current = null; }
   }
 
-  return <section className="library">
-    <div className="row"><h2>Component library</h2><button onClick={onNew} disabled={busy || !!draft}>+ New component</button></div>
-    <div className="libraryCards">
-      {components.map((c) => <article key={c.id} draggable={!draft && !busy} onDragStart={(e) => {
-        e.dataTransfer.setData(COMPONENT_DRAG, c.id); e.dataTransfer.effectAllowed = 'copy';
-      }}>
-        <strong>{c.name}</strong><span className="hint">{c.elements.length} parts · {c.size.join(' × ')}</span>
-        <div className="row"><button disabled={busy || !!draft} onClick={() => onOpen(c)}>Edit</button>
-          <button disabled={!!draft || busy} onClick={() => onPlace(c)}>Add to scene</button></div>
-      </article>)}
-      {!components.length && <p className="hint">Create or generate a component, save it, then drag it onto a scene.</p>}
-    </div>
-    <h2>{draft ? 'Refine this component with AI' : 'Generate a component'}</h2>
-    <label>Agent<select value={provider} disabled={busy} onChange={(e) => setProvider(e.target.value as Provider)}>
-      <option value="codex">Codex{agents ? agents.codex ? ' · installed' : ' · unavailable' : ''}</option>
-      <option value="claude">Claude Code{agents ? agents.claude ? ' · installed' : ' · unavailable' : ''}</option>
-    </select></label>
-    <label>Description<textarea className="captionInput" value={prompt} disabled={busy} maxLength={8000}
-      placeholder={draft ? 'Change the label and add an orange arrow…' : 'A hand-drawn DNS server with three status lights…'}
-      onChange={(e) => setPrompt(e.target.value)} /></label>
-    <div className="row"><button className="primary" disabled={busy || !prompt.trim() || agents?.[provider] === false}
-      onClick={() => void generate()}>{busy ? 'Generating…' : draft ? 'Generate revision' : 'Generate component'}</button>
-      {busy && <button onClick={() => abort.current?.abort()}>Cancel generation</button>}</div>
-    <p className="hint">Uses your local agent sign-in and its usage limits. Generated parts open as an editable draft.</p>
-    <div className="error" role="status">{error || (busy ? 'Waiting for the agent. This can take a few minutes.' : '')}</div>
-  </section>;
+  const agentOptions = AGENTS.map((a) => ({ ...a, disabled: busy || agents?.[a.value] === false,
+    title: agents ? agents[a.value] ? 'Installed' : 'Not installed' : undefined }));
+
+  return <>
+    {!draft && <div className="cardHead"><h2 className="panelTitle">Components</h2>
+      <Button variant={Variant.Text} disabled={busy} onClick={onNew}>＋ New</Button></div>}
+
+    <Card title={draft ? 'Refine with AI' : 'Draw one with AI'}>
+      <Segmented label="Agent" options={agentOptions} value={provider} onChange={setProvider} />
+      <textarea className="textarea" rows={2} aria-label="Description" value={prompt} disabled={busy} maxLength={8000}
+        placeholder={draft ? 'Change the label and add an orange arrow' : 'Describe a drawing'}
+        onChange={(e) => setPrompt(e.target.value)} />
+      {busy
+        ? <><p>{AGENTS.find((a) => a.value === provider)?.label} is drawing… this can take a few minutes.</p>
+          <Button variant={Variant.Text} onClick={() => abort.current?.abort()}>Cancel</Button></>
+        : <Button variant={Variant.Primary} className="wide" disabled={!prompt.trim() || agents?.[provider] === false}
+          onClick={() => void generate()}>✦ {draft ? 'Refine' : 'Generate'}</Button>}
+      <span className="hint">{draft ? 'Then fix details by hand with the pen and point handles.' : 'Uses your local agent sign-in. Parts open as an editable draft.'}</span>
+      <div className="error" role="status">{error}</div>
+    </Card>
+
+    {!draft && <>
+      <span className="hint">Saved once, placed anywhere. Click Add or drag onto the page. Edit one to change every copy.</span>
+      <div className="libCards">
+        {components.map((c) => <article key={c.id} className="libCard" draggable={!busy} onDragStart={(e) => {
+          e.dataTransfer.setData(COMPONENT_DRAG, c.id); e.dataTransfer.effectAllowed = 'copy';
+        }}>
+          <div className="libThumb">{c.name.charAt(0).toUpperCase()}</div>
+          <div className="libName"><strong>{c.name}</strong><span>{c.elements.length} parts</span></div>
+          <div className="btnRow">
+            <button type="button" className="addBtn" disabled={busy} onClick={() => onPlace(c)}>＋ Add</button>
+            <button type="button" className="editBtn" disabled={busy} onClick={() => onOpen(c)}>Edit</button>
+          </div>
+        </article>)}
+      </div>
+      {!components.length && <p className="hint">No components yet. Generate one above or click ＋ New.</p>}
+    </>}
+  </>;
 }

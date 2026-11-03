@@ -1,10 +1,14 @@
 import { useEffect,useRef,useState } from 'react';
 import type { BackgroundMusic } from '../engine/types';
 import { uploadAudio } from '../store/media';
+import { Card, Stepper, Button } from './ui';
+import { Variant } from './variant';
 
 interface Props{music?:BackgroundMusic;onChange:(music:BackgroundMusic|undefined)=>void;onBusy:(busy:boolean)=>void}
 const DEFAULT_VOLUME=0.15;
 const DEFAULT_FADE_MS=2000;
+const FADE_STEP_MS=500;
+const MAX_FADE_MS=60000;
 
 export function BackgroundMusicPanel({music,onChange,onBusy}:Props){
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');
@@ -22,26 +26,29 @@ export function BackgroundMusicPanel({music,onChange,onBusy}:Props){
     finally{abort.current=null;if(alive.current){setBusy(false);onBusy(false);}}
   }
 
-  const fade=(label:string,key:'fadeIn'|'fadeOut')=><label>{label}<input type="number" min="0" max="60" step="0.5" value={(music?.[key]??0)/1000} disabled={busy} onChange={e=>{
-    const value=e.target.valueAsNumber;if(music&&Number.isFinite(value)&&value>=0&&value<=60){onChange({...music,[key]:value*1000});}
+  const fade=(label:string,key:'fadeIn'|'fadeOut')=>{
+    const value=music?.[key]??0;
+    const step=(delta:number)=>()=>{if(music&&!busy){onChange({...music,[key]:Math.max(0,Math.min(MAX_FADE_MS,value+delta))});}};
+    return <Stepper label={label} value={`${(value/1000).toFixed(1)}s`} onDec={step(-FADE_STEP_MS)} onInc={step(FADE_STEP_MS)}/>;
+  };
+
+  const picker=<label className="dropZone">⤒ {music?'Replace the music file':'Add a music file · up to 50 MB'}<input aria-label="Background music file" type="file" accept="audio/*" disabled={busy} onChange={e=>{
+    const file=e.target.files?.[0];if(file){void upload(file);}e.target.value='';
   }}/></label>;
 
-  return <details className="musicPanel"><summary>Background music {music?'· attached':''}</summary>
-    <p className="hint">One music track plays across the whole lesson, independently of your voice recordings.</p>
-    <label className="fileButton">{music?'Replace background music':'Upload background music'}<input aria-label="Background music file" type="file" accept="audio/*" disabled={busy} onChange={e=>{
-      const file=e.target.files?.[0];if(file){void upload(file);}e.target.value='';
-    }}/></label>
-    {busy&&<><p>Processing music…</p><button onClick={()=>abort.current?.abort()}>Cancel music upload</button></>}
-    {music&&<>
-      <p>{music.name} · {(music.duration/1000).toFixed(1)}s</p>
-      <label>Music volume · {Math.round(music.volume*100)}%<input aria-label="Music volume" type="range" min="0" max="1" step="0.01" disabled={busy} value={music.volume} onChange={e=>onChange({...music,volume:Number(e.target.value)})}/></label>
-      <label className="check"><input type="checkbox" checked={music.loop} disabled={busy} onChange={e=>onChange({...music,loop:e.target.checked})}/>Loop music to the end</label>
-      <div className="fields">{fade('Music fade in (s)','fadeIn')}{fade('Music fade out (s)','fadeOut')}</div>
-      <label>Source preview<audio ref={audio} controls src={`/api/media/audio/${music.id}`}/></label>
-      <p className="hint">Use timeline playback to hear your voice and music together with fades.</p>
-      <button disabled={busy} onClick={()=>onChange(undefined)}>Remove background music</button>
-    </>}
-    {!music&&<p className="hint">Up to 50 MB and 10 minutes. Export stops the music at the end of the lesson.</p>}
+  return <Card title="♪ Music · whole lesson" action={music&&<button type="button" className="btn btn-text btn-danger" disabled={busy} onClick={()=>onChange(undefined)}>Remove</button>}>
+    {busy&&<><p>Processing music…</p><Button variant={Variant.Text} onClick={()=>abort.current?.abort()}>Cancel</Button></>}
+    {music?<>
+      <div className="well">
+        <div>{music.name} <span className="hint">· {(music.duration/1000).toFixed(1)}s</span></div>
+        <audio ref={audio} controls src={`/api/media/audio/${music.id}`}/>
+      </div>
+      <label className="range"><span>Volume</span><input aria-label="Music volume" type="range" min="0" max="1" step="0.01" disabled={busy} value={music.volume} onChange={e=>onChange({...music,volume:Number(e.target.value)})}/><span>{Math.round(music.volume*100)}</span></label>
+      <div className="grid2">{fade('Fade in','fadeIn')}{fade('Fade out','fadeOut')}</div>
+      <label className="check"><input type="checkbox" checked={music.loop} disabled={busy} onChange={e=>onChange({...music,loop:e.target.checked})}/>Loop if the lesson is longer</label>
+      {picker}
+      <p className="hint">Play the timeline to hear voice and music together with fades.</p>
+    </>:<>{picker}<p className="hint">One track plays across the whole lesson. Up to 10 minutes. Export stops it at the end.</p></>}
     <div className="error" role="status">{error}</div>
-  </details>;
+  </Card>;
 }

@@ -1,0 +1,65 @@
+import type { ElementAnimation, SceneElement } from '../engine/types';
+import { AnimationPreview } from './AnimationPreview';
+import { Card, Segmented, Stepper } from './ui';
+
+const MS_PER_SECOND = 1000;
+const TIME_STEP_MS = 100;
+const MIN_DURATION_MS = 100;
+const MAX_TIME_MS = 180000;
+const PERIOD_STEP_MS = 200;
+const SWAY_STEP_DEG = 1;
+const PULSE_STEP_PCT = 2;
+const MAX_AMOUNT = 360;
+
+const ENTRANCES: ElementAnimation['entrance'][] = ['draw', 'fade', 'grow', 'slide', 'none'];
+const MOTIONS: ElementAnimation['motion'][] = ['none', 'sway', 'pulse', 'spin'];
+
+interface Props {
+  // Effective animation (own or automatic), so values match the timeline.
+  animation: ElementAnimation;
+  custom: boolean;
+  element?: SceneElement;
+  hint?: string;
+  onChange: (animation: ElementAnimation | undefined) => void;
+  onPlay?: () => void;
+}
+
+const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n * 1000) / 1000));
+
+// How a shape comes in and what it does while it stays.
+export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay }: Props) {
+  const set = (patch: Partial<ElementAnimation>) => onChange({ ...a, ...patch });
+  const nudge = (key: 'start' | 'duration' | 'period' | 'amount', delta: number, min: number, max: number) =>
+    () => set({ [key]: clamp(a[key] + delta, min, max) });
+
+  // Sway turns by degrees, pulse grows by percent, spin only has a period.
+  const amountStep = a.motion === 'pulse' ? PULSE_STEP_PCT : SWAY_STEP_DEG;
+  const amountLabel = a.motion === 'pulse' ? `${Math.round(a.amount)}%` : `${Math.round(a.amount)}°`;
+
+  return <Card title="Motion" action={onPlay && <button type="button" className="btn btn-text" onClick={onPlay}>▶ Play in scene</button>}>
+    {element && <AnimationPreview element={element} animation={a} />}
+    <span className="hint">How it comes in</span>
+    <Segmented label="Entrance" value={a.entrance} onChange={(entrance) => set({ entrance })}
+      options={ENTRANCES.map((v) => ({ value: v, label: v }))} />
+    <div className="grid2">
+      <Stepper label="Starts at" value={seconds(a.start)}
+        onDec={nudge('start', -TIME_STEP_MS, 0, MAX_TIME_MS)} onInc={nudge('start', TIME_STEP_MS, 0, MAX_TIME_MS)} />
+      <Stepper label="Takes" value={seconds(a.duration)}
+        onDec={nudge('duration', -TIME_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} onInc={nudge('duration', TIME_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} />
+    </div>
+    <span className="hint">While it stays</span>
+    <Segmented label="Loop motion" value={a.motion} onChange={(motion) => set({ motion })}
+      options={MOTIONS.map((v) => ({ value: v, label: v }))} />
+    {a.motion !== 'none' && <div className="grid2">
+      {a.motion !== 'spin' && <Stepper label="Amount" value={amountLabel}
+        onDec={nudge('amount', -amountStep, 0, MAX_AMOUNT)} onInc={nudge('amount', amountStep, 0, MAX_AMOUNT)} />}
+      <Stepper label="Every" value={seconds(a.period)}
+        onDec={nudge('period', -PERIOD_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} onInc={nudge('period', PERIOD_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} />
+    </div>}
+    {custom
+      ? <button type="button" className="btn btn-text" onClick={() => onChange(undefined)}>Use automatic draw order</button>
+      : <span className="hint">Automatic: follows list order. Any change makes it custom.</span>}
+    {hint && <span className="hint">{hint}</span>}
+  </Card>;
+}

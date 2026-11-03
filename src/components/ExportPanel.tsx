@@ -1,6 +1,10 @@
 import { useEffect,useRef,useState } from 'react';
 import type { Project } from '../engine/types';
 import { mediaRequest,type ExportJob } from '../store/media';
+import { Button, Card } from './ui';
+import { Variant } from './variant';
+
+const MAX_DURATION_MS=180000;
 
 export function ExportPanel({project,duration}:{project:Project;duration:number}){
   const [job,setJob]=useState<ExportJob|null>(null);const [error,setError]=useState('');const [starting,setStarting]=useState(false);
@@ -18,15 +22,29 @@ export function ExportPanel({project,duration}:{project:Project;duration:number}
     try{const value=await mediaRequest<ExportJob>('/exports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(project)});if(active.current){setJob(value);}}
     catch(e){if(active.current){setError((e as Error).message);}}finally{if(active.current){setStarting(false);}}
   }
-  return <details className="exportPanel"><summary>Export YouTube Short</summary>
-    <p>1080 × 1920 · 30 fps · MP4 · {(duration/1000).toFixed(1)}s</p>
-    <p className="hint">Artwork is fitted on portrait paper without cropping. The download includes attached narration and the animations shown in timeline preview.</p>
-    <button className="primary" disabled={starting||job?.status==='rendering'||duration>180000} onClick={()=>void start()}>{starting?'Starting…':job?.status==='rendering'?'Rendering video…':'Export MP4'}</button>
-    {duration>180000&&<p className="error">Shorten this lesson to 3 minutes or less.</p>}
-    {job?.status==='rendering'&&<><progress value={job.progress} max="1"/><p>{Math.round(job.progress*100)}%</p>
-      <button onClick={()=>void mediaRequest(`/exports/${job.id}`,{method:'DELETE'})}>Cancel export</button></>}
-    {job?.status==='complete'&&<><video controls src={`/api/media/exports/${job.id}/file`} preload="metadata"/>
-      <a className="downloadLink" href={`/api/media/exports/${job.id}/download`}>Download MP4</a></>}
+  const tooLong=duration>MAX_DURATION_MS;const rendering=job?.status==='rendering';const done=job?.status==='complete';
+  const narrated=project.scenes.filter(s=>s.audio).length;
+  return <>
+    <h2 className="panelTitle">{rendering?'Making your Short…':done?'Your Short is ready':'Export a Short'}</h2>
+    <Card><div className="facts">
+      <span>Size</span><span>1080 × 1920 · portrait</span>
+      <span>Frames</span><span>30 per second · MP4</span>
+      <span>Length</span><span>{(duration/1000).toFixed(1)}s {tooLong?<span className="error">over 3 minutes</span>:<span className="ok">✓ under 3 minutes</span>}</span>
+      <span>Sound</span><span>{narrated} of {project.scenes.length} scenes narrated{project.music?' · music':''}</span>
+    </div></Card>
+    <p className="hint">Artwork is fitted on portrait paper without cropping. Includes narration, music and the animations from timeline preview.</p>
+    {!rendering&&!done&&<Button variant={Variant.Primary} className="wide" disabled={starting||tooLong} onClick={()=>void start()}>{starting?'Starting…':'Make my Short'}</Button>}
+    {tooLong&&<p className="error">Shorten this lesson to 3 minutes or less.</p>}
+    {rendering&&<Card>
+      <div className="progress"><i style={{width:`${Math.round(job.progress*100)}%`}}/></div>
+      <div className="bigPct">{Math.round(job.progress*100)}%</div>
+      <Button variant={Variant.Text} onClick={()=>void mediaRequest(`/exports/${job.id}`,{method:'DELETE'})}>Cancel</Button>
+    </Card>}
+    {done&&<>
+      <video controls src={`/api/media/exports/${job.id}/file`} preload="metadata"/>
+      <a className="btn btn-success wide" href={`/api/media/exports/${job.id}/download`}>⤓ Download MP4</a>
+      <Button variant={Variant.Text} disabled={starting||tooLong} onClick={()=>void start()}>Make it again</Button>
+    </>}
     <div role="status" className="error">{error||job?.error}</div>
-  </details>;
+  </>;
 }

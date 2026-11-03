@@ -10,9 +10,11 @@ import { COMPONENT_DRAG } from '../engine/components';
 
 const HANDLE_RADIUS_PX = 6;
 const INSERT_DISTANCE_PX = 10;
-const BADGE_HEIGHT = 28;
-const BADGE_CHAR_WIDTH = 12;
-const BADGE_PADDING = 16;
+const BADGE_HEIGHT = 22;
+const BADGE_CHAR_WIDTH = 8;
+const BADGE_PADDING = 12;
+const BADGE_FONT_PX = 12;
+const BADGE_TEXT_DROP = 4;
 const MS_PER_SECOND = 1000;
 
 function badgeLabel(mark: OrderMark, mode: BadgeMode): string {
@@ -179,10 +181,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             // Pill at the element's top-left corner, drawn above hit areas.
             const b = bounds(el);
             const label = badgeLabel(mark, badgeMode);
-            const width = Math.max(BADGE_HEIGHT, label.length * BADGE_CHAR_WIDTH + BADGE_PADDING);
-            return <g key={`badge-${i}`} className="orderBadge" aria-hidden="true">
-              <rect x={b.x} y={b.y - BADGE_HEIGHT / 2} width={width} height={BADGE_HEIGHT} rx={BADGE_HEIGHT / 2} />
-              <text x={b.x + width / 2} y={b.y + 6} textAnchor="middle">{label}</text>
+            // Sized in screen pixels, so badges look the same on any canvas.
+            const height = BADGE_HEIGHT * unit;
+            const width = Math.max(BADGE_HEIGHT, label.length * BADGE_CHAR_WIDTH + BADGE_PADDING) * unit;
+            return <g key={`badge-${i}`} className={selected === i ? 'orderBadge on' : 'orderBadge'} aria-hidden="true">
+              <rect x={b.x} y={b.y - height / 2} width={width} height={height} rx={height / 2} />
+              <text x={b.x + width / 2} y={b.y + BADGE_TEXT_DROP * unit} textAnchor="middle" fontSize={BADGE_FONT_PX * unit}>{label}</text>
             </g>;
           })}
         </svg>

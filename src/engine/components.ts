@@ -82,3 +82,9 @@ export function syncComponent(p: Project, c: DrawingComponent): Project {
   return { ...p, scenes: p.scenes.map((s) => ({ ...s, elements: s.elements.map((e) =>
     e.type === 'group' && e.componentId === c.id ? { ...e, ...structuredClone(c), ...((e.animation??c.animation)?{animation:e.animation??c.animation}:{}) } : e) })) };
 }
+
+// How many placed copies of a component exist across all projects.
+export function componentUses(projects: Project[], id: string): number {
+  return projects.flatMap((p) => p.scenes).flatMap((s) => s.elements)
+    .filter((e) => e.type === 'group' && e.componentId === id).length;
+}

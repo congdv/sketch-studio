@@ -1,54 +1,62 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Controls } from "./components/Controls";
 import { JsonEditor } from "./components/JsonEditor";
-import { ProjectBar } from "./components/ProjectBar";
-import { SceneTabs } from "./components/SceneTabs";
+import { ProjectMenu } from "./components/ProjectMenu";
 import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
 import { strokeToPath } from "./engine/stroke";
-import { elementOrder } from "./engine/timeline";
-import { Inspector } from './components/Inspector';
+import { elementAnimations, elementOrder, retime } from "./engine/timeline";
 import { moveElement } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
 import { usePlayback } from './components/usePlayback';
 import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
-import { AnimationControls } from './components/AnimationControls';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
-import type { ElementType, Project, SceneElement } from "./engine/types";
+import type { ElementType, Project, Scene, SceneElement } from "./engine/types";
 import { loadProjects, newProject, saveProjects, loadCurrentId, saveCurrentId } from "./store/projects";
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { parseComponent, placeComponent, syncComponent } from './engine/components';
+import { componentUses, parseComponent, placeComponent, syncComponent } from './engine/components';
 import { loadComponents, saveComponents } from './store/components';
 import type { DrawingComponent, Point } from './engine/types';
+import { Mode, Tool } from './components/tool';
+import { Header } from './components/Header';
+import { ToolRail } from './components/ToolRail';
+import { ScenePanel } from './components/ScenePanel';
+import { ShapePanel } from './components/ShapePanel';
+import { ShapeList } from './components/ShapeList';
+import { MotionCard } from './components/MotionCard';
+import { Timeline } from './components/Timeline';
+import { Card } from './components/ui';
+import { DEFAULT_ANIMATION } from './engine/timeline';
 
-
-const DEFAULT_PEN_WIDTH = 3;
+const DEFAULT_PEN_WIDTH = 4;
+const PLAY_LEAD_IN_MS = 300;
+const END_SLACK_MS = 50;
+const MAX_CANVAS = 4000;
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>(loadProjects);
   const [currentId, setCurrentId] = useState(() => loadCurrentId(projects));
   const [sceneIndex, setSceneIndex] = useState(0);
   const [recording, setRecording] = useState(false);
-  const [elType, setElType] = useState<ElementType>("rect");
   const [selected, setSelected] = useState<number | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [components, setComponents] = useState<DrawingComponent[]>(loadComponents);
   const [draft, setDraft] = useState<Project | null>(null);
   const [generationBusy, setGenerationBusy] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [tool, setTool] = useState<Tool>(Tool.Select);
   const [saveError, setSaveError] = useState('');
-  const [badgeMode, setBadgeMode] = useState<BadgeMode>(BadgeMode.Off);
-  const [penOn, setPenOn] = useState(false);
+  const [badgeMode, setBadgeMode] = useState<BadgeMode>(BadgeMode.Order);
   const [penColor, setPenColor] = useState('ink');
   const [penWidth, setPenWidth] = useState(DEFAULT_PEN_WIDTH);
   const [lastStroke, setLastStroke] = useState<{ key: string; index: number } | null>(null);
   const returnScene = useRef(0);
+  const returnTool = useRef<Tool>(Tool.Select);
   const stage = useRef<Stage | null>(null);
   const [mediaOwner,setMediaOwner]=useState<'narration'|'music'|null>(null);
   const mediaBusy=mediaOwner!==null;
+  const busy = generationBusy || mediaBusy;
 
   const project = draft ?? projects.find((p) => p.id === currentId) ?? projects[0];
   const drawing = draft ? { id: draft.id, name: draft.name, size: draft.size,
@@ -58,6 +66,9 @@ export default function App() {
     if(index!==null){setSceneIndex(index);}setPreviewing(active);
   },[]);
   const playback=usePlayback(project,stage,onPreview);
+
+  const mode: Mode = recording ? Mode.Record : draft ? Mode.Component : previewing || playback.active ? Mode.Play : Mode.Edit;
+  const penOn = tool === Tool.Pen && (mode === Mode.Edit || mode === Mode.Component);
 
   useEffect(() => saveProjects(projects), [projects]);
   useEffect(() => saveCurrentId(currentId), [currentId]);
@@ -74,7 +85,7 @@ export default function App() {
     stage.current?.setProject(project);
     stage.current?.show(Math.min(sceneIndex, project.scenes.length - 1), firstDraw.current);
     firstDraw.current = false;
-    // Only project changes redraw; scene navigation is handled in goTo.
+    // Only project changes redraw; scene navigation is handled in goScene.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 
@@ -86,17 +97,21 @@ export default function App() {
     setSceneIndex((i) => Math.min(i, next.scenes.length - 1));
   }
 
+  function updateScene(scene: Scene) {
+    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex ? scene : s) });
+  }
+
   function openComponent(c: DrawingComponent) {
-    if (!draft) { returnScene.current = sceneIndex; }
+    if (!draft) { returnScene.current = sceneIndex; returnTool.current = tool; }
     playback.stop();
-    setPreviewing(false); setSelected(null); setSceneIndex(0);
+    setPreviewing(false); setSelected(null); setSceneIndex(0); setTool(Tool.Select);
     setSaveError('');
     setDraft({ id: c.id, name: c.name, size: c.size, componentAnimation:c.animation, scenes: [{ caption: '', elements: structuredClone(c.elements) }] });
   }
 
   function closeComponent() {
     playback.stop(); setPreviewing(false); setSelected(null);
-    setDraft(null); setSceneIndex(returnScene.current); setLibraryOpen(false);
+    setDraft(null); setSceneIndex(returnScene.current); setTool(returnTool.current);
   }
 
   function saveComponent() {
@@ -109,30 +124,57 @@ export default function App() {
       setComponents(next);
       setProjects((list) => list.map((p) => syncComponent(p, c)));
       closeComponent();
-      setLibraryOpen(true);
     } catch (e) { setSaveError((e as Error).message); }
   }
 
   function addComponent(c: DrawingComponent, point: Point = [80, 180]) {
     const scene = project.scenes[sceneIndex];
     const instance = placeComponent(c, point);
-    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
-      ? { ...s, elements: [...s.elements, instance] } : s) });
+    updateScene({ ...scene, elements: [...scene.elements, instance] });
     setSelected(scene.elements.length);
+    setTool(Tool.Select);
   }
 
-  function goTo(i: number) {
+  // Switch scene without playing; show it fully drawn for editing.
+  function goScene(i: number) {
     const clamped = Math.min(project.scenes.length - 1, Math.max(0, i));
     playback.stop();
     setPreviewing(false);
     setSelected(null);
     setSceneIndex(clamped);
-    const entry=playback.timeline.scenes[clamped];
-    playback.play(entry.offset,entry.offset+entry.duration);
+    stage.current?.show(clamped, false);
   }
+
+  // Play the current scene only, from the playhead when it sits inside it.
+  function playScene(from?: number) {
+    const entry = playback.timeline.scenes[sceneIndex];
+    const end = entry.offset + entry.duration;
+    const here = playback.time >= entry.offset && playback.time < end - END_SLACK_MS ? playback.time : entry.offset;
+    playback.play(from ?? here, end);
+  }
+
+  function replay() { playScene(playback.timeline.scenes[sceneIndex].offset); }
 
   function playAll() {
     setSelected(null);playback.play(0);
+  }
+
+  // Leave preview and show the scene fully drawn again.
+  function backToEdit() {
+    playback.stop();
+    setPreviewing(false);
+    stage.current?.show(sceneIndex, false);
+  }
+
+  function startRecord() {
+    setSelected(null);
+    setRecording(true);
+    playback.play(0);
+  }
+
+  function stopRecord() {
+    setRecording(false);
+    backToEdit();
   }
 
   function selectElement(index: number | null) {
@@ -140,18 +182,17 @@ export default function App() {
     setPreviewing(false);
     stage.current?.show(sceneIndex, false);
     setSelected(index);
+    if (index !== null) { setTool(Tool.Select); }
   }
 
   function updateElement(index: number, element: SceneElement) {
-    const scenes = project.scenes.map((scene, i) => i === sceneIndex
-      ? { ...scene, elements: scene.elements.map((el, j) => j === index ? element : el) } : scene);
-    updateProject({ ...project, scenes });
+    const scene = project.scenes[sceneIndex];
+    updateScene({ ...scene, elements: scene.elements.map((el, j) => j === index ? element : el) });
   }
 
   function deleteElement() {
-    const scenes = project.scenes.map((scene, i) => i === sceneIndex
-      ? { ...scene, elements: scene.elements.filter((_, j) => j !== selected) } : scene);
-    updateProject({ ...project, scenes });
+    const scene = project.scenes[sceneIndex];
+    updateScene({ ...scene, elements: scene.elements.filter((_, j) => j !== selected) });
     setSelected(null);
   }
 
@@ -159,9 +200,13 @@ export default function App() {
     if (selected === null) { return; }
     const scene = project.scenes[sceneIndex];
     const copy = moveElement(scene.elements[selected], 20, 20);
-    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
-      ? { ...s, elements: [...s.elements, copy] } : s) });
+    updateScene({ ...scene, elements: [...scene.elements, copy] });
     setSelected(scene.elements.length);
+  }
+
+  function retimeElement(index: number, startMs: number) {
+    const scene = project.scenes[sceneIndex];
+    updateScene({ ...scene, elements: retime(scene, index, startMs) });
   }
 
   function addScene() {
@@ -175,27 +220,25 @@ export default function App() {
     const el = strokeToPath(points, { color: penColor, width: penWidth });
     if (!el) { return; }
 
-    const index = project.scenes[sceneIndex].elements.length;
-    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
-      ? { ...s, elements: [...s.elements, el] } : s) });
+    const scene = project.scenes[sceneIndex];
+    const index = scene.elements.length;
+    updateScene({ ...scene, elements: [...scene.elements, el] });
     setLastStroke({ key: sceneKey, index });
-    setSelected(index);
   }
 
   function undoStroke() {
     if (!canUndoStroke || !lastStroke) { return; }
-    updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex
-      ? { ...s, elements: s.elements.filter((_, j) => j !== lastStroke.index) } : s) });
+    const scene = project.scenes[sceneIndex];
+    updateScene({ ...scene, elements: scene.elements.filter((_, j) => j !== lastStroke.index) });
     setLastStroke(null);
     setSelected(null);
   }
 
-  function addElement() {
-    const scenes = project.scenes.map((s, i) =>
-      i === sceneIndex ? { ...s, elements: [...s.elements, structuredClone(TEMPLATES[elType])] } : s,
-    );
-    updateProject({ ...project, scenes });
-    selectElement(project.scenes[sceneIndex].elements.length);
+  function addElement(type: ElementType) {
+    const scene = project.scenes[sceneIndex];
+    updateScene({ ...scene, elements: [...scene.elements, structuredClone(TEMPLATES[type])] });
+    setTool(Tool.Select);
+    selectElement(scene.elements.length);
   }
 
   function createProject() {
@@ -218,32 +261,43 @@ export default function App() {
     setSceneIndex(0);
   }
 
+  function pickTool(next: Tool) {
+    setTool(next);
+    if (next !== Tool.Select) { setSelected(null); }
+  }
+
+  // Space play/pause · ←/→ scene · R replay · V select · P pen · Esc back out.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement).tagName;
-      if (['TEXTAREA', 'INPUT', 'SELECT', 'BUTTON'].includes(tag)) {
-        return;
-      }
-      if (generationBusy||mediaBusy) { return; }
+      if (['TEXTAREA', 'INPUT', 'SELECT'].includes(tag)) { return; }
+      if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) { return; }
+      if (busy) { return; }
 
       if (e.key === "Escape") {
-        setRecording(false);
+        if (recording) { stopRecord(); return; }
+        if (mode === Mode.Play) { backToEdit(); return; }
+        if (tool === Tool.Pen) { setTool(Tool.Select); }
         return;
       }
-      if (e.key === " " || e.key === "ArrowRight") {
-        if (draft) { return; }
+      if (e.key === " ") {
         e.preventDefault();
-        goTo(sceneIndex + 1);
+        if (playback.active) { playback.stop(); return; }
+        if (recording) { playback.play(); return; }
+        if (!draft) { playScene(); }
         return;
       }
-      if (e.key === "ArrowLeft") {
-        if (draft) { return; }
-        goTo(sceneIndex - 1);
+      if (draft) {
+        if (e.key === 'v') { setTool(Tool.Select); }
+        if (e.key === 'p') { setTool(Tool.Pen); }
         return;
       }
-      if (e.key.toLowerCase() === "r") {
-        goTo(sceneIndex);
-      }
+      if (e.key === "ArrowRight") { goScene(sceneIndex + 1); return; }
+      if (e.key === "ArrowLeft") { goScene(sceneIndex - 1); return; }
+      if (e.key.toLowerCase() === "r") { replay(); return; }
+      if (mode !== Mode.Edit) { return; }
+      if (e.key === 'v') { pickTool(Tool.Select); }
+      if (e.key === 'p') { pickTool(Tool.Pen); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -251,124 +305,127 @@ export default function App() {
 
   const ratio = `${project.size[0]} / ${project.size[1]}`;
   const sceneKey = `${draft ? 'component' : 'project'}:${project.id}:${sceneIndex}`;
-  const sceneElements = project.scenes[sceneIndex].elements;
+  const scene = project.scenes[sceneIndex];
+  const sceneElements = scene.elements;
   const canUndoStroke = lastStroke?.key === sceneKey && lastStroke.index === sceneElements.length - 1;
+  const marks = elementOrder(scene);
+  const animations = elementAnimations(scene);
+  const element = selected === null ? undefined : sceneElements[selected];
+  const sceneTitle = scene.title || `Scene ${sceneIndex + 1}`;
+
+  const banner = mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
+    : mode === Mode.Component ? { text: `❖ Editing ${draft?.name} · changes apply to every copy`, loud: true }
+    : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
+    : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };
+
+  const shapePanel = element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
+    animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
+    onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
+    onDeselect={() => setSelected(null)}
+    onEditComponent={draft ? undefined : (id) => {
+      const c = components.find((item) => item.id === id);
+      if (c) { openComponent(c); }
+    }}
+    onPlay={draft ? undefined : () => playScene(playback.timeline.scenes[sceneIndex].offset + Math.max(0, animations[selected].start - PLAY_LEAD_IN_MS))} />;
 
   return (
-    <div className={recording ? "app record" : "app"}>
-      <div className="stageWrap">
+    <div className={`app ${mode}`}>
+      <Header mode={mode === Mode.Record ? Mode.Play : mode} sceneLabel={`Scene ${sceneIndex + 1} · ${sceneTitle}`}
+        projectMenu={<ProjectMenu projects={projects} currentId={project.id} badgeMode={badgeMode} onBadgeMode={setBadgeMode}
+          onSelect={(id) => {
+            playback.stop(); setPreviewing(false); setSelected(null);
+            setCurrentId(id); setSceneIndex(0);
+          }}
+          onCreate={createProject} onRename={(name) => updateProject({ ...project, name })} onDelete={deleteProject} />}
+        componentName={draft?.name ?? ''} componentSize={project.size}
+        componentUses={draft ? componentUses(projects, draft.id) : 0}
+        onComponentName={(name) => { if (draft) { setDraft({ ...draft, name }); } }}
+        onPrev={() => goScene(sceneIndex - 1)} onNext={() => goScene(sceneIndex + 1)}
+        onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}
+        onPause={() => playback.stop()} onBackToEdit={backToEdit}
+        onDiscard={closeComponent} onSave={saveComponent} />
+
+      <ToolRail tool={tool} inComponent={!!draft} disabled={busy} onTool={pickTool} onAddShape={addElement} />
+
+      <main className="stageArea" onClick={mode === Mode.Play ? backToEdit : undefined}>
+        <div className="banner"><span className={banner.loud ? 'loud' : ''}>{banner.text}</span></div>
         <StageView ratio={ratio} onReady={onReady} size={project.size}
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
-          elements={project.scenes[sceneIndex].elements} selected={selected}
-          marks={elementOrder(project.scenes[sceneIndex])} badgeMode={badgeMode}
-          editing={!recording && !previewing && !generationBusy && !mediaBusy} onSelect={selectElement} onMove={updateElement}
+          elements={sceneElements} selected={selected}
+          marks={marks} badgeMode={badgeMode}
+          editing={!recording && !previewing && !busy} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
             const c = components.find((item) => item.id === id);
             if (c) { addComponent(c, point); }
           }} />
-      </div>
+        {recording && <div className="recordHint">Space pause · Esc to leave record mode</div>}
+      </main>
 
-      {!recording && (
-        <aside className="panel">
-          <h1>Sketch Studio</h1>
-          <fieldset disabled={generationBusy||mediaBusy} className="editorFields">
-          <div className="row"><button onClick={() => setLibraryOpen(!libraryOpen)}>{libraryOpen ? 'Hide components' : 'Components & AI'}</button>
-            {draft && <strong>Component editor</strong>}</div>
+      <aside className="panel">
+        <fieldset className="panelBody" disabled={busy} hidden={!(tool === Tool.Select || (draft && tool !== Tool.Pen))}>
           {draft ? <>
-            <label>Component name<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-            <div className="fields">
-              <label>Canvas width<input type="number" min="1" max="4000" value={draft.size[0]} onChange={(e) => {
-                const n = e.target.valueAsNumber;
-                if (Number.isFinite(n) && n >= 1 && n <= 4000) { setDraft({ ...draft, size: [n, draft.size[1]] }); }
-              }} /></label>
-              <label>Canvas height<input type="number" min="1" max="4000" value={draft.size[1]} onChange={(e) => {
-                const n = e.target.valueAsNumber;
-                if (Number.isFinite(n) && n >= 1 && n <= 4000) { setDraft({ ...draft, size: [draft.size[0], n] }); }
-              }} /></label>
-            </div>
-            <div className="row"><button className="primary" onClick={saveComponent}>Save component & return</button>
-              <button onClick={closeComponent}>Discard draft</button></div>
-            <AnimationControls animation={draft.componentAnimation} onChange={componentAnimation=>setDraft({...draft,componentAnimation})}/>
-            <p className="hint">Edit each part below. Saving updates this component in all scenes while keeping its placement.</p>
+            {element ? shapePanel : <>
+              <div><div className="panelSub">Component</div><h2 className="panelTitle">Parts of {draft.name}</h2></div>
+              <Card>
+                <ShapeList scene={scene} selected={selected} onSelect={selectElement} onScene={updateScene} />
+                <span className="hint">Click a part to edit it. Drag rows to change the drawing order.</span>
+              </Card>
+              <Card title="Canvas">
+                <div className="grid2">
+                  {(['W', 'H'] as const).map((label, axis) => <label key={label} className="inline"><span>{label}</span>
+                    <input type="number" aria-label={`Canvas ${label}`} min="1" max={MAX_CANVAS} value={draft.size[axis]} onChange={(e) => {
+                      const n = e.target.valueAsNumber;
+                      if (!Number.isFinite(n) || n < 1 || n > MAX_CANVAS) { return; }
+                      const size: [number, number] = axis === 0 ? [n, draft.size[1]] : [draft.size[0], n];
+                      setDraft({ ...draft, size });
+                    }} /></label>)}
+                </div>
+              </Card>
+              <MotionCard animation={draft.componentAnimation ?? DEFAULT_ANIMATION} custom={!!draft.componentAnimation}
+                hint="How every placed copy comes in, unless a copy sets its own."
+                onChange={(componentAnimation) => setDraft({ ...draft, componentAnimation })} />
+            </>}
             <div className="error" role="status">{saveError}</div>
-          </> : <ProjectBar
-            projects={projects}
-            currentId={project.id}
-            onSelect={(id) => {
-              playback.stop(); setPreviewing(false); setSelected(null);
-              setCurrentId(id); setSceneIndex(0);
-            }}
-            onCreate={createProject}
-            onRename={(name) => updateProject({ ...project, name })}
-            onDelete={deleteProject}
-          />}
-          {!draft && <Controls
-            onPrev={() => goTo(sceneIndex - 1)}
-            onNext={() => goTo(sceneIndex + 1)}
-            onReplay={() => goTo(sceneIndex)}
-            onPlayAll={playAll}
-            onRecord={() => setRecording(true)}
-          />}
-          <label>Order badges
-            <select value={badgeMode} onChange={(e) => setBadgeMode(e.target.value as BadgeMode)}>
-              <option value={BadgeMode.Off}>Off</option>
-              <option value={BadgeMode.Order}>Order (1, 2, 3)</option>
-              <option value={BadgeMode.OrderTime}>Order + start time</option>
-            </select>
-          </label>
-          <div className="hint">Keys: space/→ next · ← prev · R replay · Esc leave record mode</div>
-          {previewing && <button onClick={() => selectElement(null)}>Stop playback & edit</button>}
-          {!draft&&<section className="timelinePanel">
-            <label>Timeline · {(playback.time/1000).toFixed(1)} / {(playback.timeline.duration/1000).toFixed(1)}s
-              <input aria-label="Timeline position" type="range" min="0" max={playback.timeline.duration} step="33" value={playback.time}
-                onChange={e=>{setSelected(null);playback.seek(Number(e.target.value));}}/>
-            </label>
-            <div className="row"><button onClick={()=>playback.active?playback.stop():playback.play()}>{playback.active?'Pause timeline':'Play from here'}</button>
-              <button onClick={()=>{playback.stop();stage.current?.show(sceneIndex,false);}}>Back to editing</button></div>
-            <div className="error">{playback.error}</div>
-          </section>}
-          {!draft && <SceneTabs count={project.scenes.length} active={sceneIndex} onSelect={goTo} onAdd={addScene} />}
-          <div className="row">
-            <select value={elType} onChange={(e) => setElType(e.target.value as ElementType)}>
-              {Object.keys(TEMPLATES).map((t) => <option key={t}>{t}</option>)}
-            </select>
-            <button onClick={addElement}>+ Add to scene</button>
-          </div>
-          <PenPanel on={penOn} color={penColor} width={penWidth} canUndo={canUndoStroke}
-            onToggle={() => setPenOn(!penOn)} onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} />
-          <p className="hint">Click a shape to select; drag to move. Drag a point to reshape; double-click a line to add a point, a point to remove it. Inherited shapes are edited in their original scene.</p>
-          <Inspector scene={project.scenes[sceneIndex]} selected={selected} onSelect={selectElement}
-            mode={draft ? 'component' : 'scene'}
-            onEditComponent={(id) => {
-              const c = components.find((item) => item.id === id);
-              if (c) { openComponent(c); }
-            }}
-            onElement={updateElement} onDelete={deleteElement} onDuplicate={duplicateElement}
-            onScene={(scene) => updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex ? scene : s) })} />
-          <details><summary>Advanced JSON editor</summary>
-            <JsonEditor key={`${draft ? 'component' : 'project'}:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />
-          </details>
-          </fieldset>
-          {!draft&&<fieldset className="editorFields" disabled={generationBusy||mediaOwner==='music'}><NarrationPanel key={`${project.id}:${sceneIndex}`} scene={project.scenes[sceneIndex]}
-            onBusy={busy=>{if(busy){playback.stop();}setMediaOwner(owner=>busy?'narration':owner==='narration'?null:owner);}}
-            onChange={scene=>updateProject({...project,scenes:project.scenes.map((s,i)=>i===sceneIndex?scene:s)})}/></fieldset>}
-          {!draft&&<fieldset className="editorFields" disabled={generationBusy||mediaOwner==='narration'}><BackgroundMusicPanel key={project.id} music={project.music}
-            onBusy={busy=>{if(busy){playback.stop();}setMediaOwner(owner=>busy?'music':owner==='music'?null:owner);}}
-            onChange={music=>updateProject({...project,music})}/></fieldset>}
-          {!draft&&<fieldset className="editorFields" disabled={generationBusy||mediaBusy}><ExportPanel key={project.id} project={project} duration={playback.timeline.duration}/></fieldset>}
+          </> : element ? shapePanel
+            : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length}
+              onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
+              advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
+        </fieldset>
 
-          <div hidden={!libraryOpen}>
-            <fieldset className="editorFields" disabled={mediaBusy}>
-            <ComponentLibrary components={components} draft={drawing} onBusy={(busy) => {
-              if (busy) { playback.stop(); setPreviewing(false); stage.current?.show(sceneIndex, false); }
-              setGenerationBusy(busy);
-            }}
-              onNew={() => { openComponent({ id: crypto.randomUUID(), name: 'New component', size: [400, 400], elements: [] }); }}
-              onOpen={openComponent} onPlace={addComponent} onGenerate={(c) => { openComponent(c); }} />
-            </fieldset>
-          </div>
-        </aside>
-      )}
+        {penOn && <PenPanel color={penColor} width={penWidth} canUndo={canUndoStroke}
+          onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}
+
+        {/* Stateful panels stay mounted: unmounting cancels uploads and generation. */}
+        <fieldset className="panelBody" disabled={mediaBusy} hidden={!(draft || tool === Tool.Library)}>
+          <ComponentLibrary components={components} draft={drawing} onBusy={(working) => {
+            if (working) { playback.stop(); setPreviewing(false); stage.current?.show(sceneIndex, false); }
+            setGenerationBusy(working);
+          }}
+            onNew={() => { openComponent({ id: crypto.randomUUID(), name: 'New component', size: [400, 400], elements: [] }); }}
+            onOpen={openComponent} onPlace={addComponent} onGenerate={(c) => { openComponent(c); }} />
+        </fieldset>
+
+        {!draft && <div className="panelBody" hidden={tool !== Tool.Sound}>
+          <div><h2 className="panelTitle">Sound</h2><div className="panelSub">Scene {sceneIndex + 1} · {sceneTitle}</div></div>
+          <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='music'}><NarrationPanel key={`${project.id}:${sceneIndex}`} scene={scene}
+            onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'narration':owner==='narration'?null:owner);}}
+            onChange={updateScene}/></fieldset>
+          <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='narration'}><BackgroundMusicPanel key={project.id} music={project.music}
+            onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'music':owner==='music'?null:owner);}}
+            onChange={music=>updateProject({...project,music})}/></fieldset>
+        </div>}
+
+        {!draft && <fieldset className="panelBody" disabled={busy} hidden={tool !== Tool.Export}>
+          <ExportPanel key={project.id} project={project} duration={playback.timeline.duration}/>
+        </fieldset>}
+
+        <div className="error" role="status">{playback.error}</div>
+      </aside>
+
+      {!draft && <Timeline scenes={playback.timeline.scenes} sceneIndex={sceneIndex} time={playback.time}
+        playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={project.music}
+        onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
+        onRetime={retimeElement} onScene={goScene} onAddScene={addScene} onAudio={() => pickTool(Tool.Sound)} />}
     </div>
   );
 }

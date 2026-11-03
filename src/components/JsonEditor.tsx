@@ -51,7 +51,7 @@ export function JsonEditor({ project, onChange }: Props) {
 
   return (
     <>
-      <textarea aria-label="Project JSON" value={text} spellCheck={false} onChange={(e) => edit(e.target.value)} />
+      <textarea className="jsonEditor" aria-label="Project JSON" value={text} spellCheck={false} onChange={(e) => edit(e.target.value)} />
       <div className="error">{error}</div>
     </>
   );

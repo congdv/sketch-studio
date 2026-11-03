@@ -1,0 +1,149 @@
+import type { PointerEvent } from 'react';
+import type { BackgroundMusic, Scene } from '../engine/types';
+import { elementAnimations, elementOrder } from '../engine/timeline';
+import { shapeGlyph, shapeName } from './shapeLabel';
+
+const MS_PER_SECOND = 1000;
+const LONG_SCENE_MS = 16000;
+const LABEL_MIN_FRACTION = 0.09;
+const LANE_LABEL_PX = 216;
+const LANE_GUTTER_PX = 232;
+
+export interface TimelineScene { scene: Scene; offset: number; duration: number }
+
+interface Props {
+  scenes: TimelineScene[];
+  sceneIndex: number;
+  time: number;
+  playing: boolean;
+  audioFocus: boolean;
+  selected: number | null;
+  music?: BackgroundMusic;
+  onSelect: (index: number) => void;
+  onScrub: (time: number) => void;
+  onRetime: (index: number, startMs: number) => void;
+  onScene: (index: number) => void;
+  onAddScene: () => void;
+  onAudio: () => void;
+}
+
+// Fraction of the element's width under the pointer, 0..1.
+function fraction(e: { clientX: number }, el: Element): number {
+  const r = el.getBoundingClientRect();
+  return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+}
+
+// Follow the pointer until it is released.
+function track(onMove: (e: globalThis.PointerEvent) => void) {
+  const up = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', up);
+}
+
+const pct = (ms: number, total: number) => `${Math.max(0, ms) / total * 100}%`;
+const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
+
+// Bottom timeline: scene strip, ruler, one lane per shape, then audio lanes.
+//   [ 3.2 / 60.0s ][ 1 Intro ][ 2 Flanders ][+]
+//   Scene 1 · 14s  0s    2    4    6 ...
+//   1 T Title      [draw 2.2s]
+//   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
+//   🎙 Narration   [|||||||||||||]
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio }: Props) {
+  const entry = scenes[sceneIndex];
+  const dur = entry.duration;
+  const inScene = time >= entry.offset && time <= entry.offset + dur;
+  const t = inScene ? time - entry.offset : 0;
+  const total = scenes.reduce((sum, s) => sum + s.duration, 0);
+
+  // Scrub the playhead inside this scene.
+  function scrubDown(e: PointerEvent<HTMLElement>) {
+    if (playing || e.button !== 0) { return; }
+    const el = e.currentTarget;
+    const go = (ev: { clientX: number }) => onScrub(entry.offset + fraction(ev, el) * dur);
+    go(e);
+    track(go);
+  }
+
+  // Drag a bar sideways to change when the shape appears.
+  function barDown(index: number, start: number) {
+    return (e: PointerEvent<HTMLElement>) => {
+      e.stopPropagation();
+      if (playing || e.button !== 0) { return; }
+      onSelect(index);
+      const lane = e.currentTarget.parentElement!;
+      const f0 = fraction(e, lane);
+      track((ev) => onRetime(index, start + (fraction(ev, lane) - f0) * dur));
+    };
+  }
+
+  const marks = elementOrder(entry.scene);
+  const animations = elementAnimations(entry.scene);
+  const lanes = entry.scene.elements
+    .map((el, i) => ({ el, i, a: animations[i], order: marks[i].order }))
+    .sort((x, y) => x.order - y.order || x.i - y.i);
+
+  const step = dur > LONG_SCENE_MS ? 4 : 2;
+  const ticks: string[] = [];
+  for (let k = 0; k * MS_PER_SECOND <= dur; k += step) { ticks.push(k === 0 ? '0s' : String(k)); }
+
+  const audio = entry.scene.audio;
+
+  return <section className="timeline" aria-label="Timeline">
+    <div className="tlTop">
+      <div className="tlClock">{secs(entry.offset + t)} <span>/ {secs(total)}s</span></div>
+      <div className="tlScenes">
+        {scenes.map((s, i) => <button key={i} type="button" className={`tlScene ${i === sceneIndex ? 'on' : ''}`}
+          style={{ flex: s.duration }} title={s.scene.title || `Scene ${i + 1}`} onClick={() => onScene(i)}>
+          <b>{i + 1}</b><span>{s.scene.title || s.scene.caption}</span>{s.scene.audio && <span className="mic">🎙</span>}
+        </button>)}
+        <button type="button" className="tlAdd" title="Add scene" onClick={onAddScene}>+</button>
+      </div>
+    </div>
+
+    <div className="tlGrid tlHead">
+      <div>Scene {sceneIndex + 1} · {secs(dur)}s · drag bars to retime</div>
+      <div className="tlRuler" onPointerDown={scrubDown}>{ticks.map((k) => <span key={k}>{k}</span>)}</div>
+    </div>
+
+    <div className="tlLanes">
+      {lanes.map(({ el, i, a, order }) => {
+        const end = a.start + a.duration;
+        const state = playing ? end <= t ? 'done' : a.start <= t ? 'live' : '' : selected === i ? 'on' : '';
+        const looping = a.motion !== 'none';
+        return <div key={i} className={`tlGrid tlLane ${state}`}>
+          <button type="button" className="tlLabel" onClick={() => onSelect(i)}>
+            <span className="num">{order}</span><span className="glyph">{shapeGlyph(el.type)}</span><span className="name">{shapeName(el)}</span>
+          </button>
+          <div className="tlTrack" onPointerDown={scrubDown}>
+            {looping && <div className="tlTail" style={{ left: pct(end, dur), width: pct(dur - end, dur) }}>∿ {a.motion}</div>}
+            <div className="tlBar" style={{ left: pct(a.start, dur), width: pct(a.duration, dur) }} onPointerDown={barDown(i, a.start)}>
+              {a.duration / dur > LABEL_MIN_FRACTION ? `${a.entrance} ${secs(a.duration)}s` : ''}
+            </div>
+          </div>
+        </div>;
+      })}
+
+      <div className={`tlGrid tlLane ${audioFocus ? 'tall' : ''}`}>
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">🎙</span>
+          <span className="name">{audio ? `Narration · ${secs(audio.duration)}s` : 'Narration'}</span></button>
+        <div className="tlTrack" onPointerDown={scrubDown}>
+          {audio
+            ? <div className={`tlBar audio ${audioFocus ? 'loud' : ''}`} style={{ left: 0, width: pct(Math.min(audio.duration, dur), dur) }}
+              onPointerDown={(e) => { e.stopPropagation(); onAudio(); }}>{audio.name}</div>
+            : <div className="tlEmpty">No narration yet</div>}
+        </div>
+      </div>
+
+      {music && <div className={`tlGrid tlLane ${audioFocus ? 'tall' : ''}`}>
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">♪</span><span className="name">Music · {music.name}</span></button>
+        <div className="tlTrack" onPointerDown={scrubDown}>
+          <div className={`tlBar music ${audioFocus ? 'loud' : ''}`} style={{ left: 0, width: '100%' }}
+            onPointerDown={(e) => { e.stopPropagation(); onAudio(); }}>{music.name}</div>
+        </div>
+      </div>}
+
+      <div className="tlPlayhead" style={{ left: `calc(${LANE_LABEL_PX}px + (100% - ${LANE_GUTTER_PX}px) * ${dur ? t / dur : 0})` }} />
+    </div>
+  </section>;
+}

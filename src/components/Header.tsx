@@ -1,0 +1,63 @@
+import type { ReactNode } from 'react';
+import { Mode } from './tool';
+import { Button } from './ui';
+import { Variant } from './variant';
+
+interface Props {
+  mode: Mode;
+  projectMenu: ReactNode;
+  sceneLabel: string;
+  componentName: string;
+  componentSize: [number, number];
+  componentUses: number;
+  onComponentName: (name: string) => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onReplay: () => void;
+  onPlayScene: () => void;
+  onPlayAll: () => void;
+  onRecord: () => void;
+  onPause: () => void;
+  onBackToEdit: () => void;
+  onDiscard: () => void;
+  onSave: () => void;
+}
+
+// Top bar. Content depends on mode: editing, previewing, or component editor.
+export function Header(p: Props) {
+  return <header className="header">
+    <div className="brand">Sketch Studio</div>
+
+    {p.mode === Mode.Edit && <>
+      {p.projectMenu}
+      <div className="saved" title="Saved on this computer">✓ Saved</div>
+      <div className="spacer" />
+      <div className="transport">
+        <button type="button" className="roundBtn" title="Previous scene (←)" onClick={p.onPrev}>◀</button>
+        <button type="button" className="roundBtn" title="Replay scene (R)" onClick={p.onReplay}>↻</button>
+        <button type="button" className="roundBtn" title="Play from here (Space)" onClick={p.onPlayScene}>▶</button>
+        <button type="button" className="roundBtn" title="Next scene (→)" onClick={p.onNext}>▶▶</button>
+      </div>
+      <Button variant={Variant.Primary} onClick={p.onPlayAll}>▶ Play all</Button>
+      <Button onClick={p.onRecord}><span className="recDot" />Record mode</Button>
+    </>}
+
+    {p.mode === Mode.Play && <>
+      <div className="chip">▶ Previewing</div>
+      <div className="headTitle">{p.sceneLabel}</div>
+      <div className="spacer" />
+      <button type="button" className="roundBtn filled" title="Pause (Space)" onClick={p.onPause}>❚❚</button>
+      <Button onClick={p.onBackToEdit}>Back to editing · Esc</Button>
+    </>}
+
+    {p.mode === Mode.Component && <>
+      <div className="chip">❖ Component editor</div>
+      <input className="nameInput" aria-label="Component name" value={p.componentName} onChange={(e) => p.onComponentName(e.target.value)} />
+      <div className="headNote">Canvas {p.componentSize[0]} × {p.componentSize[1]}</div>
+      <div className="spacer" />
+      <div className="headNote">{p.componentUses ? `Used ${p.componentUses} times · saving updates every copy` : 'Not placed yet'}</div>
+      <Button variant={Variant.Text} onClick={p.onDiscard}>Discard draft</Button>
+      <Button variant={Variant.Success} onClick={p.onSave}>✓ Save component &amp; return</Button>
+    </>}
+  </header>;
+}

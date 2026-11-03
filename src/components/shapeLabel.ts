@@ -1,0 +1,22 @@
+import type { ElementType, SceneElement } from '../engine/types';
+
+type Kind = ElementType | 'group';
+
+const GLYPHS: Record<Kind, string> = {
+  rect: '▭', ellipse: '◯', polygon: '△', line: '╱', arrow: '→', path: '〰', text: 'T', group: '❖',
+};
+
+const KINDS: Record<Kind, string> = {
+  rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', line: 'Line', arrow: 'Arrow', path: 'Pen stroke', text: 'Text', group: 'Component',
+};
+
+export function shapeGlyph(type: Kind): string { return GLYPHS[type]; }
+
+export function shapeKind(type: Kind): string { return KINDS[type]; }
+
+// Human name for lists: the text itself, the component name, or the kind.
+export function shapeName(el: SceneElement): string {
+  if (el.type === 'text') { return el.text || 'Text'; }
+  if (el.type === 'group') { return el.name; }
+  return KINDS[el.type];
+}

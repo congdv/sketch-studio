@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
+import { componentUses, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
 import { bounds, moveElement } from '../src/engine/geometry.ts';
 
 const drawing = { id: 'server', name: 'Server', size: [200, 100], elements: [
@@ -40,3 +40,11 @@ for (const bad of [null, {}, { ...drawing, size: [0, 100] },
     assert.throws(() => parseComponent(bad));
   });
 }
+
+test('componentUses counts placed copies across projects',()=>{
+  const c=parseComponent(drawing);
+  const scene={caption:'',elements:[placeComponent(c,[0,0]),placeComponent(c,[10,10]),{type:'text' as const,x:0,y:0,text:'x'}]};
+  const project={id:'p',name:'P',size:[400,400] as [number,number],scenes:[scene,{caption:'',elements:[placeComponent(c,[5,5])]}]};
+  assert.equal(componentUses([project,project],c.id),6);
+  assert.equal(componentUses([project],'other'),0);
+});

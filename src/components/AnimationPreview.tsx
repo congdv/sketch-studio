@@ -30,11 +30,12 @@ export function AnimationPreview({ element, animation }: Props) {
     return () => cancelAnimationFrame(frame);
   }, [element, animation, loop, run]);
 
-  return <div className="animationPreview">
+  return <div className="previewBox">
     <div ref={box} className="previewStage" aria-label="Animation preview" />
-    <div className="row">
-      <label className="check"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} />Loop</label>
-      <button onClick={() => setRun(run + 1)}>↻ Replay</button>
+    <div className="previewBar">
+      <button type="button" className="roundBtn" title="Replay" onClick={() => setRun(run + 1)}>↻</button>
+      <button type="button" className={`loopToggle ${loop ? 'on' : ''}`} aria-pressed={loop} title="Loop preview"
+        onClick={() => setLoop(!loop)}>∞ Loop</button>
     </div>
   </div>;
 }

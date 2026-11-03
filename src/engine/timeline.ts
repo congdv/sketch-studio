@@ -94,12 +94,28 @@ function fallbackAnimations(s: Scene, duration: number): ElementAnimation[] {
   });
 }
 
+// Effective entrance of each element: its own animation, or the stagger.
+export function elementAnimations(s: Scene): ElementAnimation[] {
+  const fallback=fallbackAnimations(s,sceneDuration(s));
+  return s.elements.map((e,i)=>e.animation??fallback[i]);
+}
+
+const RETIME_STEP_MS = 100;
+
+// Move one element's entrance to startMs (snapped, kept inside the scene).
+// Other elements keep their timing: the stagger ignores explicit animations.
+export function retime(s: Scene, index: number, startMs: number): SceneElement[] {
+  const a=elementAnimations(s)[index];
+  const latest=Math.max(0,sceneDuration(s)-a.duration);
+  const start=Math.max(0,Math.min(latest,Math.round(startMs/RETIME_STEP_MS)*RETIME_STEP_MS));
+  return s.elements.map((e,i)=>i===index?{...e,animation:{...a,start}}:e);
+}
+
 export interface OrderMark { order: number; startMs: number }
 
 // Rank of each element by entrance time (1 = first). Same start time, same rank.
 export function elementOrder(s: Scene): OrderMark[] {
-  const fallback=fallbackAnimations(s,sceneDuration(s));
-  const starts=s.elements.map((e,i)=>(e.animation??fallback[i]).start);
+  const starts=elementAnimations(s).map(a=>a.start);
   const distinct=[...new Set(starts)].sort((a,b)=>a-b);
   return starts.map(startMs=>({order:distinct.indexOf(startMs)+1,startMs}));
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compileTimeline, elementOrder, moveInOrder, motionAt, sceneDuration } from '../src/engine/timeline.ts';
+import { compileTimeline, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const project: Project = { id:'test',name:'Test',size:[400,400],paper:'plain',scenes:[
@@ -72,4 +72,32 @@ test('moveInOrder works on automatic shapes and keeps array order',()=>{
 test('moveInOrder leaves shapes untouched when nothing moves',()=>{
   const scene={duration:4000,caption:'',elements:[timed(0),timed(500)]};
   assert.deepEqual(moveInOrder(scene,1,1),scene.elements);
+});
+
+test('elementAnimations returns own animation or the array-order stagger',()=>{
+  const rect={type:'rect' as const,x:0,y:0,w:10,h:10};
+  const scene={duration:4000,caption:'',elements:[rect,timed(1500),rect]};
+  const anims=elementAnimations(scene);
+  assert.equal(anims.length,3);
+  assert.equal(anims[1].start,1500);
+  assert.deepEqual(anims.map(a=>a.start),elementOrder(scene).map(m=>m.startMs));
+  assert.ok(anims[2].start>anims[0].start);
+});
+
+test('retime moves one entrance and leaves other shapes alone',()=>{
+  const rect={type:'rect' as const,x:0,y:0,w:10,h:10};
+  const scene={duration:4000,caption:'',elements:[rect,rect]};
+  const before=elementAnimations(scene);
+  const moved=retime(scene,0,1234);
+  const after=elementAnimations({...scene,elements:moved});
+  assert.equal(after[0].start,1200);
+  assert.equal(after[0].duration,before[0].duration);
+  assert.deepEqual(after[1],before[1]);
+  assert.equal(moved[1],scene.elements[1]);
+});
+
+test('retime keeps the entrance inside the scene',()=>{
+  const scene={duration:4000,caption:'',elements:[timed(500)]};
+  assert.equal(elementAnimations({...scene,elements:retime(scene,0,-300)})[0].start,0);
+  assert.equal(elementAnimations({...scene,elements:retime(scene,0,9000)})[0].start,3700);
 });
