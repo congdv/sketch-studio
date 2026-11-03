@@ -442,7 +442,8 @@ export default function App({ studio }: { studio: Studio }) {
   const shapePanel = picked.length > 1
     ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
       onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
-      onTogether={() => updateScene({ ...scene, elements: appearTogether(scene, picked) })} />
+      starts={picked.map((i) => animations[i].start)}
+      onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
     onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}

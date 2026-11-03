@@ -126,3 +126,11 @@ test('appearTogether gives picked shapes the earliest start and leaves the rest'
   const marks = elementOrder({ ...scene, elements });
   assert.equal(marks[1].order, marks[3].order, 'same badge number');
 });
+
+test('appearTogether can use a chosen start, kept inside the scene', () => {
+  const scene = { duration: 6000, caption: '', elements: [timed(500), timed(2500)] };
+  const at = (start: number) => elementAnimations({ ...scene, elements: appearTogether(scene, [0, 1], start) }).map((a) => a.start);
+  assert.deepEqual(at(3000), [3000, 3000]);
+  assert.deepEqual(at(9000), [5700, 5700], 'each ends by the scene end');
+  assert.deepEqual(at(-100), [0, 0]);
+});
