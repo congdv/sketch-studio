@@ -153,3 +153,11 @@ test('resizeMany scales picked shapes together, keeping their layout', () => {
   assert.ok(sameBox(unionBounds(out, [0, 1]), to));
   assert.deepEqual(out[2], keep);
 });
+
+test('restyle sets text weight only on text', () => {
+  const text = { type: 'text' as const, x: 0, y: 0, text: 'a' };
+  const rect = { type: 'rect' as const, x: 0, y: 0, w: 1, h: 1 };
+  const out = restyle([text, rect], [0, 1], { weight: 700 });
+  assert.equal(out[0].type === 'text' && out[0].weight, 700);
+  assert.deepEqual(out[1], rect);
+});

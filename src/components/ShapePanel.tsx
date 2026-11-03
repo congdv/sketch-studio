@@ -3,8 +3,8 @@ import { NO_COLOR } from '../engine/palette';
 import type { ElementAnimation, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { MotionCard } from './MotionCard';
-import { shapeGlyph, shapeKind, shapeName } from './shapeLabel';
-import { Card, Swatches } from './ui';
+import { DEFAULT_WEIGHT, TEXT_WEIGHTS, shapeGlyph, shapeKind, shapeName } from './shapeLabel';
+import { Card, Segmented, Swatches } from './ui';
 
 const MS_PER_SECOND = 1000;
 const POINT_TYPES = new Set(['line', 'arrow', 'path', 'polygon']);
@@ -83,6 +83,8 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
       </div>
 
       {element.type === 'text' && <>
+        <Segmented label="Text weight" options={TEXT_WEIGHTS} value={element.weight ?? DEFAULT_WEIGHT}
+          onChange={(weight) => onChange({ ...element, weight })} />
         <span className="hint">Colour · {element.color ?? 'ink'}</span>
         <Swatches label="Text colour" value={element.color ?? 'ink'} onChange={(color) => onChange({ ...element, color })} />
       </>}

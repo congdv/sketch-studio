@@ -9,6 +9,9 @@ import { readAudio } from './audio.ts';
 import { FFMPEG, MEDIA_ROOT, UUID } from './process.ts';
 import { exportProject } from './validate.ts';
 
+// Gaegu in every weight used by text and captions, so bold renders as real bold.
+const FONT_FILES=['Light','Regular','Bold'].map(w=>resolve(`public/fonts/Gaegu-${w}.ttf`));
+
 export const EXPORT_DIR=join(MEDIA_ROOT,'exports');
 export interface ExportJob {id:string;projectId?:string;status:'rendering'|'complete'|'failed'|'cancelled';progress:number;error?:string;name:string;duration:number}
 const jobs=new Map<string,ExportJob>();
@@ -59,7 +62,7 @@ export async function encodeProject(project:Project,path:string,signal:AbortSign
       if(signal.aborted){throw new Error('Cancelled');}
       const svg=timeline.frame(f/options.fps*1000,options.width,options.height);
       if(svg!==lastSvg){
-        const image=await renderAsync(svg,{background:'#f8f5ea',font:{loadSystemFonts:false,fontFiles:[resolve('public/fonts/Gaegu-Regular.ttf')],defaultFontFamily:'Gaegu'}});
+        const image=await renderAsync(svg,{background:'#f8f5ea',font:{loadSystemFonts:false,fontFiles:FONT_FILES,defaultFontFamily:'Gaegu'}});
         pixels=Buffer.from(image.pixels);lastSvg=svg;
       }
       if(child.exitCode!==null){await done;throw new Error('Encoder ended early');}

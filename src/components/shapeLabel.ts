@@ -20,3 +20,11 @@ export function shapeName(el: SceneElement): string {
   if (el.type === 'group') { return el.name; }
   return KINDS[el.type];
 }
+
+// Gaegu ships these three weights (public/fonts), so editor and export match.
+export const TEXT_WEIGHTS = [
+  { value: 300, label: 'Light' },
+  { value: 400, label: 'Regular' },
+  { value: 700, label: 'Bold' },
+];
+export const DEFAULT_WEIGHT = 400;

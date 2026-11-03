@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { SceneElement } from '../engine/types';
 import type { StylePatch } from '../engine/geometry';
-import { shapeGlyph, shapeName } from './shapeLabel';
-import { Button, Card, Stepper, Swatches } from './ui';
+import { DEFAULT_WEIGHT, TEXT_WEIGHTS, shapeGlyph, shapeName } from './shapeLabel';
+import { Button, Card, Segmented, Stepper, Swatches } from './ui';
 import { Variant } from './variant';
 
 const MS_PER_SECOND = 1000;
@@ -44,6 +44,9 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, onD
   const textColor = shared(texts.map((e) => e.type === 'text' ? e.color : undefined), 'ink');
   const widths = drawn.map((e) => ('width' in e ? e.width : undefined) ?? DEFAULT_WIDTH);
   const width = widths.every((w) => w === widths[0]) ? widths[0] : null;
+  // Shared text weight; 0 (nothing highlighted) when picked texts differ.
+  const weights = texts.map((e) => (e.type === 'text' ? e.weight : undefined) ?? DEFAULT_WEIGHT);
+  const weight = weights.every((w) => w === weights[0]) ? weights[0] ?? DEFAULT_WEIGHT : 0;
   const shown = Math.min(...starts);
   // Typed start time, applied on Enter or when leaving the field.
   const [typed, setTyped] = useState<string | null>(null);
@@ -91,6 +94,8 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, onD
         <Swatches label="Fill for picked shapes" allowNone value={fill} onChange={(c) => onStyle({ fill: c })} />
       </>}
       {texts.length > 0 && <>
+        <Segmented label="Text weight for picked shapes" options={TEXT_WEIGHTS} value={weight}
+          onChange={(w) => onStyle({ weight: w })} />
         <span className="hint">Text colour{textColor ? ` · ${textColor}` : ' · mixed'}</span>
         <Swatches label="Text colour for picked shapes" value={textColor} onChange={(c) => onStyle({ color: c })} />
       </>}

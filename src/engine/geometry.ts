@@ -172,7 +172,7 @@ export function elementsInBox(elements: SceneElement[], box: Bounds): number[] {
   });
 }
 
-export interface StylePatch { stroke?: string; fill?: string; width?: number; color?: string }
+export interface StylePatch { stroke?: string; fill?: string; width?: number; color?: string; weight?: number }
 const FILLED = new Set(['rect', 'ellipse', 'polygon']);
 
 // Apply a style to picked elements: line colour/width to drawn shapes, fill to
@@ -180,7 +180,9 @@ const FILLED = new Set(['rect', 'ellipse', 'polygon']);
 export function restyle(elements: SceneElement[], indexes: number[], patch: StylePatch): SceneElement[] {
   return elements.map((e, i) => {
     if (!indexes.includes(i) || e.type === 'group') { return e; }
-    if (e.type === 'text') { return patch.color === undefined ? e : { ...e, color: patch.color }; }
+    if (e.type === 'text') {
+      return { ...e, ...(patch.color === undefined ? {} : { color: patch.color }), ...(patch.weight === undefined ? {} : { weight: patch.weight }) };
+    }
     return {
       ...e,
       ...(patch.stroke === undefined ? {} : { stroke: patch.stroke }),
