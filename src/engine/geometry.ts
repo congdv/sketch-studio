@@ -157,3 +157,17 @@ export function resizeElement(e: SceneElement, from: Bounds, to: Bounds): SceneE
     }
   }
 }
+
+// Box spanned by two drag points, in any direction.
+export function boxBetween([x1, y1]: Point, [x2, y2]: Point): Bounds {
+  return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+}
+
+// Indexes of elements whose bounds touch the box (drag-to-select).
+export function elementsInBox(elements: SceneElement[], box: Bounds): number[] {
+  return elements.flatMap((e, i) => {
+    const b = bounds(e);
+    const touches = b.x <= box.x + box.w && b.x + b.w >= box.x && b.y <= box.y + box.h && b.y + b.h >= box.y;
+    return touches ? [i] : [];
+  });
+}

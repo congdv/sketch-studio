@@ -247,6 +247,19 @@ export default function App({ studio }: { studio: Studio }) {
     setSelected(index);
   }
 
+  // Drag-select: pick everything in the box; Shift adds to the current pick.
+  function pickArea(indexes: number[], additive: boolean) {
+    const base = additive ? (picked.length ? picked : selected !== null ? [selected] : []) : [];
+    const list = [...new Set([...base, ...indexes])];
+    if (list.length <= 1) { selectElement(list[0] ?? null); return; }
+    playback.stop();
+    setPreviewing(false);
+    stage.current?.show(sceneIndex, false);
+    setTool(Tool.Select);
+    setPicks({ key: sceneKey, list });
+    setSelected(list[list.length - 1]);
+  }
+
   // Replace picked shapes with one new component, saved to the library.
   function groupPicked(indexes: number[], name: string) {
     const scene = project.scenes[sceneIndex];
@@ -474,7 +487,7 @@ export default function App({ studio }: { studio: Studio }) {
         <StageView ratio={ratio} onReady={onReady} size={project.size}
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
           elements={sceneElements} selected={selected} picked={picked}
-          captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle}
+          captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle} onPickArea={pickArea}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {

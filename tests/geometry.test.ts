@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement } from '../src/engine/geometry.ts';
+import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox } from '../src/engine/geometry.ts';
 import type { SceneElement } from '../src/engine/types.ts';
 
 const shapes: SceneElement[] = [
@@ -115,4 +115,13 @@ test('resizeElement scales text and components evenly', () => {
   assert.equal(locksAspect(group), true);
   assert.equal(locksAspect(text), true);
   assert.equal(locksAspect({ type: 'rect', x: 0, y: 0, w: 1, h: 1 }), false);
+});
+
+test('elementsInBox picks everything the selection box touches', () => {
+  const a = { type: 'rect' as const, x: 0, y: 0, w: 50, h: 50 };
+  const b = { type: 'rect' as const, x: 100, y: 100, w: 50, h: 50 };
+  const c = { type: 'ellipse' as const, cx: 400, cy: 400, w: 20, h: 20 };
+  assert.deepEqual(elementsInBox([a, b, c], boxBetween([40, 40], [120, 120])), [0, 1]);
+  assert.deepEqual(elementsInBox([a, b, c], boxBetween([120, 120], [40, 40])), [0, 1], 'any drag direction');
+  assert.deepEqual(elementsInBox([a, b, c], boxBetween([200, 200], [300, 300])), []);
 });

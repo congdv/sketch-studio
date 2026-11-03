@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
-import { bounds, type Bounds, Corner, dragBox, locksAspect, resizeElement, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
+import { bounds, type Bounds, boxBetween, elementsInBox, Corner, dragBox, locksAspect, resizeElement, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
@@ -10,6 +10,8 @@ import { COMPONENT_DRAG } from '../engine/components';
 
 const HANDLE_RADIUS_PX = 6;
 const CORNER_PX = 10;
+// Smaller drags count as a click on empty space.
+const MIN_AREA_DRAG_PX = 4;
 const CORNER_CURSOR: Record<Corner, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
 const INSERT_DISTANCE_PX = 10;
 const BADGE_HEIGHT = 22;
@@ -46,9 +48,11 @@ interface Props {
   // Caption area; clicking it opens the caption style.
   captionHit?: Bounds;
   onCaption?: () => void;
+  // Drag on empty space to pick everything the box touches.
+  onPickArea?: (indexes: number[], additive: boolean) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
   const [unit, setUnit] = useState(1);
@@ -56,6 +60,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
   const [live, setLive] = useState<Point[]>([]);
   const handleDrag = useRef<{ sceneKey: string; index: number; point: number; element: SceneElement } | null>(null);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
+  const area = useRef<{ start: Point; additive: boolean } | null>(null);
+  const [areaBox, setAreaBox] = useState<Bounds | null>(null);
   const resize = useRef<{ sceneKey: string; index: number; corner: Corner; from: Bounds; element: SceneElement } | null>(null);
 
   useEffect(() => {
@@ -104,7 +110,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     }
     const target = (e.target as SVGElement).closest('[data-index]');
     if (!target && (e.target as SVGElement).closest('[data-caption]')) { onCaption?.(); return; }
-    if (!target) { onSelect(null); return; }
+    if (!target) {
+      if (!onPickArea) { onSelect(null); return; }
+      area.current = { start: point(e), additive: e.shiftKey || e.metaKey };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const index = Number(target.getAttribute('data-index'));
     if (e.shiftKey || e.metaKey) { onSelect(index, true); return; }
     drag.current = { sceneKey, index, start: point(e), element: structuredClone(elements[index]) };
@@ -127,6 +138,20 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     if (near && near.distance <= INSERT_DISTANCE_PX * unit) {
       onMove(selected, insertPoint(elements[selected], near.index, [p.x, p.y]));
     }
+  }
+
+  // End a drag-select: a tiny drag is a click on empty space.
+  function finishArea(end: Point) {
+    const started = area.current;
+    area.current = null;
+    setAreaBox(null);
+    if (!started || !onPickArea) { return; }
+    const box = boxBetween(started.start, end);
+    if (Math.max(box.w, box.h) < MIN_AREA_DRAG_PX * unit) {
+      if (!started.additive) { onSelect(null); }
+      return;
+    }
+    onPickArea(elementsInBox(elements, box), started.additive);
   }
 
   function finishStroke() {
@@ -159,6 +184,10 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               setLive(stroke.current);
               return;
             }
+            if (area.current) {
+              setAreaBox(boxBetween(area.current.start, point(e)));
+              return;
+            }
             if (resize.current) {
               if (resize.current.sceneKey !== sceneKey) { resize.current = null; return; }
               const { index, corner, from, element } = resize.current;
@@ -177,8 +206,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={() => { drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
-          onPointerCancel={() => { drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
+          onPointerUp={(e) => { finishArea(point(e)); drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
+          onPointerCancel={() => { area.current = null; setAreaBox(null); drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
           onLostPointerCapture={() => { drag.current = null; handleDrag.current = null; resize.current = null; }}
           onDoubleClick={editPoints}>
           {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
@@ -196,6 +225,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
                 }
               }} />;
           })}
+          {areaBox && <rect className="areaBox" x={areaBox.x} y={areaBox.y} width={areaBox.w} height={areaBox.h} pointerEvents="none" />}
           {pen && live.length > 1 && <polyline points={live.map((p) => p.join(',')).join(' ')} fill="none"
             stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
           {!pen && selected !== null && shapePoints(elements[selected])?.map(([x, y], i) =>
