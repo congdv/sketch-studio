@@ -171,3 +171,21 @@ export function elementsInBox(elements: SceneElement[], box: Bounds): number[] {
     return touches ? [i] : [];
   });
 }
+
+export interface StylePatch { stroke?: string; fill?: string; width?: number; color?: string }
+const FILLED = new Set(['rect', 'ellipse', 'polygon']);
+
+// Apply a style to picked elements: line colour/width to drawn shapes, fill to
+// closed shapes, colour to text. Placed components are left as they are.
+export function restyle(elements: SceneElement[], indexes: number[], patch: StylePatch): SceneElement[] {
+  return elements.map((e, i) => {
+    if (!indexes.includes(i) || e.type === 'group') { return e; }
+    if (e.type === 'text') { return patch.color === undefined ? e : { ...e, color: patch.color }; }
+    return {
+      ...e,
+      ...(patch.stroke === undefined ? {} : { stroke: patch.stroke }),
+      ...(patch.width === undefined ? {} : { width: patch.width }),
+      ...(patch.fill === undefined || !FILLED.has(e.type) ? {} : { fill: patch.fill }),
+    };
+  });
+}

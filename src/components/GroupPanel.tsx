@@ -1,11 +1,21 @@
 import { useState } from 'react';
 import type { SceneElement } from '../engine/types';
+import type { StylePatch } from '../engine/geometry';
 import { shapeGlyph, shapeName } from './shapeLabel';
-import { Button, Card } from './ui';
+import { Button, Card, Stepper, Swatches } from './ui';
 import { Variant } from './variant';
 
 const MS_PER_SECOND = 1000;
 const STEP_S = 0.1;
+const DEFAULT_WIDTH = 3;
+const MAX_WIDTH = 20;
+const FILLED = new Set(['rect', 'ellipse', 'polygon']);
+
+// The value all items share, or '' when they differ.
+function shared(values: (string | undefined)[], fallback: string): string {
+  const all = values.map((v) => v ?? fallback);
+  return all.every((v) => v === all[0]) ? all[0] : '';
+}
 
 interface Props {
   elements: SceneElement[];
@@ -14,15 +24,26 @@ interface Props {
   // Effective start (ms) of each picked shape.
   starts: number[];
   onTogether: (startMs?: number) => void;
+  onStyle: (patch: StylePatch) => void;
   onDelete: () => void;
   onClear: () => void;
 }
 
 // Several shapes picked with Shift or Cmd: group them into one component.
-export function GroupPanel({ elements, starts, onGroup, onTogether, onDelete, onClear }: Props) {
+export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, onDelete, onClear }: Props) {
   const firstText = elements.find((e) => e.type === 'text');
   const [name, setName] = useState(firstText?.type === 'text' ? firstText.text : 'Group');
   const together = starts.every((t) => t === starts[0]);
+
+  // What the style controls apply to.
+  const drawn = elements.filter((e) => e.type !== 'text' && e.type !== 'group');
+  const filled = drawn.filter((e) => FILLED.has(e.type));
+  const texts = elements.filter((e) => e.type === 'text');
+  const stroke = shared(drawn.map((e) => 'stroke' in e ? e.stroke : undefined), 'ink');
+  const fill = shared(filled.map((e) => 'fill' in e ? e.fill : undefined), 'none');
+  const textColor = shared(texts.map((e) => e.type === 'text' ? e.color : undefined), 'ink');
+  const widths = drawn.map((e) => ('width' in e ? e.width : undefined) ?? DEFAULT_WIDTH);
+  const width = widths.every((w) => w === widths[0]) ? widths[0] : null;
   const shown = Math.min(...starts);
   // Typed start time, applied on Enter or when leaving the field.
   const [typed, setTyped] = useState<string | null>(null);
@@ -56,6 +77,25 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onDelete, on
       </div>
       <span className="hint">Type a time and press Enter to start all picked shapes then, or use the earliest of their starts. Each keeps its own entrance and length.</span>
     </Card>
+
+    {(drawn.length > 0 || texts.length > 0) && <Card title="Style">
+      {drawn.length > 0 && <>
+        <Stepper label="Line width" value={width === null ? 'mixed' : String(width)}
+          onDec={() => onStyle({ width: Math.max(0, (width ?? DEFAULT_WIDTH) - 1) })}
+          onInc={() => onStyle({ width: Math.min(MAX_WIDTH, (width ?? DEFAULT_WIDTH) + 1) })} />
+        <span className="hint">Line colour{stroke ? ` · ${stroke}` : ' · mixed'}</span>
+        <Swatches label="Line colour for picked shapes" allowNone={filled.length > 0} value={stroke} onChange={(c) => onStyle({ stroke: c })} />
+      </>}
+      {filled.length > 0 && <>
+        <span className="hint">Fill{fill ? ` · ${fill}` : ' · mixed'}</span>
+        <Swatches label="Fill for picked shapes" allowNone value={fill} onChange={(c) => onStyle({ fill: c })} />
+      </>}
+      {texts.length > 0 && <>
+        <span className="hint">Text colour{textColor ? ` · ${textColor}` : ' · mixed'}</span>
+        <Swatches label="Text colour for picked shapes" value={textColor} onChange={(c) => onStyle({ color: c })} />
+      </>}
+      {elements.some((e) => e.type === 'group') && <span className="hint">Placed components keep their own style. Edit them in the component editor.</span>}
+    </Card>}
 
     {onGroup && <Card title="Group into component">
       <label className="field"><span className="hint">Component name</span>

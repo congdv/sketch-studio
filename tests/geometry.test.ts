@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox } from '../src/engine/geometry.ts';
+import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox, restyle } from '../src/engine/geometry.ts';
 import type { SceneElement } from '../src/engine/types.ts';
 
 const shapes: SceneElement[] = [
@@ -124,4 +124,18 @@ test('elementsInBox picks everything the selection box touches', () => {
   assert.deepEqual(elementsInBox([a, b, c], boxBetween([40, 40], [120, 120])), [0, 1]);
   assert.deepEqual(elementsInBox([a, b, c], boxBetween([120, 120], [40, 40])), [0, 1], 'any drag direction');
   assert.deepEqual(elementsInBox([a, b, c], boxBetween([200, 200], [300, 300])), []);
+});
+
+test('restyle changes only the picked shapes, and only what applies to each', () => {
+  const rect = { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10, stroke: 'ink' };
+  const line = { type: 'line' as const, x1: 0, y1: 0, x2: 5, y2: 5 };
+  const text = { type: 'text' as const, x: 0, y: 0, text: 'a' };
+  const group = { type: 'group' as const, id: 'c', componentId: 'c', name: 'C', size: [1, 1] as [number, number], x: 0, y: 0, scale: 1, rotation: 0, elements: [] };
+  const other = { type: 'rect' as const, x: 0, y: 0, w: 1, h: 1 };
+  const out = restyle([rect, line, text, group, other], [0, 1, 2, 3], { stroke: 'red', fill: 'blue', width: 5, color: 'green' });
+  assert.deepEqual(out[0], { ...rect, stroke: 'red', fill: 'blue', width: 5 });
+  assert.deepEqual(out[1], { ...line, stroke: 'red', width: 5 }, 'lines have no fill');
+  assert.deepEqual(out[2], { ...text, color: 'green' });
+  assert.deepEqual(out[3], group, 'components unchanged');
+  assert.deepEqual(out[4], other, 'not picked');
 });

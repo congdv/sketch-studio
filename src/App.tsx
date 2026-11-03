@@ -6,7 +6,7 @@ import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
 import { strokeToPath } from "./engine/stroke";
 import { appearTogether, elementAnimations, elementOrder, retime } from "./engine/timeline";
-import { moveElement } from './engine/geometry';
+import { moveElement, restyle } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
 import { usePlayback } from './components/usePlayback';
@@ -456,7 +456,8 @@ export default function App({ studio }: { studio: Studio }) {
     ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
       onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
       starts={picked.map((i) => animations[i].start)}
-      onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })} />
+      onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })}
+      onStyle={(patch) => updateScene({ ...scene, elements: restyle(scene.elements, picked, patch) })} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
     onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
