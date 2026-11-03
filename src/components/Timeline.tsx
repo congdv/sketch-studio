@@ -48,9 +48,10 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 // Bottom timeline: scene strip, ruler, one lane per shape, then audio lanes.
 //   [ 3.2 / 60.0s ][ 1 Intro ][ 2 Flanders ][+]
 //   Scene 1 · 14s  0s    2    4    6 ...
+//   🎙 Narration   [the script, to read aloud]
+//   CC Captions    [line][line][line]
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
-//   🎙 Narration   [|||||||||||||]
 export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
@@ -91,6 +92,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
 
   const audio = entry.scene.audio;
   const cues = entry.scene.subtitles ?? [];
+  const script = entry.scene.narration?.trim() ?? '';
 
   // Drag a caption bar sideways to change when that line shows.
   function cueDown(index: number) {
@@ -122,6 +124,30 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
     </div>
 
     <div className="tlLanes">
+      {/* The script is shown in the lane so it can be read aloud while the scene plays. */}
+      <div className={`tlGrid tlLane ${script ? 'script' : audioFocus ? 'tall' : ''}`}>
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">🎙</span>
+          <span className="name">{audio ? `Narration · ${secs(audio.duration)}s` : 'Narration'}</span></button>
+        <div className="tlTrack" onPointerDown={scrubDown}>
+          {script
+            ? <div className={`tlScript ${audio ? 'audio' : ''} ${audioFocus ? 'loud' : ''}`} title={script}
+              style={{ width: audio ? pct(Math.min(audio.duration, dur), dur) : '100%' }}
+              onPointerDown={(e) => { e.stopPropagation(); onAudio(); }}>{script}</div>
+            : audio
+              ? <div className={`tlBar audio ${audioFocus ? 'loud' : ''}`} style={{ left: 0, width: pct(Math.min(audio.duration, dur), dur) }}
+                onPointerDown={(e) => { e.stopPropagation(); onAudio(); }}>{audio.name}</div>
+              : <div className="tlEmpty">No narration yet · click to write the script</div>}
+        </div>
+      </div>
+
+      {cues.length > 0 && <div className="tlGrid tlLane">
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">CC</span><span className="name">Captions · {cues.length} lines</span></button>
+        <div className="tlTrack" onPointerDown={scrubDown}>
+          {cues.map((c, i) => <div key={i} className="tlBar cue" title={c.text}
+            style={{ left: pct(c.start, dur), width: pct(c.end - c.start, dur) }} onPointerDown={cueDown(i)}>{c.text}</div>)}
+        </div>
+      </div>}
+
       {lanes.map(({ el, i, a, order }) => {
         const end = a.start + a.duration;
         const state = playing ? end <= t ? 'done' : a.start <= t ? 'live' : '' : selected === i ? 'on' : '';
@@ -138,25 +164,6 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
           </div>
         </div>;
       })}
-
-      <div className={`tlGrid tlLane ${audioFocus ? 'tall' : ''}`}>
-        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">🎙</span>
-          <span className="name">{audio ? `Narration · ${secs(audio.duration)}s` : 'Narration'}</span></button>
-        <div className="tlTrack" onPointerDown={scrubDown}>
-          {audio
-            ? <div className={`tlBar audio ${audioFocus ? 'loud' : ''}`} style={{ left: 0, width: pct(Math.min(audio.duration, dur), dur) }}
-              onPointerDown={(e) => { e.stopPropagation(); onAudio(); }}>{audio.name}</div>
-            : <div className="tlEmpty">No narration yet</div>}
-        </div>
-      </div>
-
-      {cues.length > 0 && <div className="tlGrid tlLane">
-        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">CC</span><span className="name">Captions · {cues.length} lines</span></button>
-        <div className="tlTrack" onPointerDown={scrubDown}>
-          {cues.map((c, i) => <div key={i} className="tlBar cue" title={c.text}
-            style={{ left: pct(c.start, dur), width: pct(c.end - c.start, dur) }} onPointerDown={cueDown(i)}>{c.text}</div>)}
-        </div>
-      </div>}
 
       {music && <div className={`tlGrid tlLane ${audioFocus ? 'tall' : ''}`}>
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">♪</span><span className="name">Music · {music.name}</span></button>
