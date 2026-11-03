@@ -11,6 +11,7 @@ interface Props {
   onCreate: () => void;
   onRename: (name: string) => void;
   onDelete: () => void;
+  onAiLesson: () => void;
   onBadgeMode: (mode: BadgeMode) => void;
 }
 
@@ -21,7 +22,7 @@ const BADGE_OPTIONS = [
 ];
 
 // Project pill in the header. Opens switch, rename, new, delete and badges.
-export function ProjectMenu({ projects, currentId, badgeMode, onSelect, onCreate, onRename, onDelete, onBadgeMode }: Props) {
+export function ProjectMenu({ projects, currentId, badgeMode, onSelect, onCreate, onRename, onDelete, onAiLesson, onBadgeMode }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const current = projects.find((p) => p.id === currentId);
@@ -47,6 +48,7 @@ export function ProjectMenu({ projects, currentId, badgeMode, onSelect, onCreate
         {projects.map((p) => <button key={p.id} type="button" className={`menuItem ${p.id === currentId ? 'on' : ''}`}
           onClick={() => { onSelect(p.id); setOpen(false); }}>{p.name}</button>)}
       </div>
+      <button type="button" className="btn btn-primary wide" onClick={() => { onAiLesson(); setOpen(false); }}>✦ New lesson with AI</button>
       <div className="btnRow">
         <button type="button" className="btn btn-ghost" onClick={() => { onCreate(); setOpen(false); }}>＋ New project</button>
         <button type="button" className="btn btn-ghost btn-danger" disabled={projects.length < 2} onClick={onDelete}>Delete</button>

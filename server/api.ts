@@ -1,8 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { agentStatus, generate } from './agents.ts';
+import { agentStatus, generate, generateScript, generateSketch } from './agents.ts';
 
-const MAX_BODY = 256_000;
+// POST routes: path -> job runner and the response field it fills.
+const ROUTES: Record<string, { run: (body: unknown, signal: AbortSignal) => Promise<unknown>; field: string }> = {
+  '/api/agents/generate': { run: generate, field: 'component' },
+  '/api/agents/script': { run: generateScript, field: 'script' },
+  '/api/agents/sketch': { run: generateSketch, field: 'drawings' },
+};
+
+// Sketch requests carry the component library.
+const MAX_BODY = 2_000_000;
 
 export function agentApi(): Plugin {
   let busy = false;
@@ -19,7 +27,8 @@ export function agentApi(): Plugin {
       send(403, { error: 'Local same-origin requests only' }); return;
     }
     if (req.url === '/api/agents' && req.method === 'GET') { send(200, await agentStatus()); return; }
-    if (req.url !== '/api/agents/generate' || req.method !== 'POST') { send(404, { error: 'Not found' }); return; }
+    const route = ROUTES[req.url];
+    if (!route || req.method !== 'POST') { send(404, { error: 'Not found' }); return; }
     if (!req.headers['content-type']?.startsWith('application/json')) { send(415, { error: 'JSON required' }); return; }
     if (busy) { send(409, { error: 'Another generation is running. Wait or cancel it first.' }); return; }
     busy = true;
@@ -31,8 +40,8 @@ export function agentApi(): Plugin {
         body += chunk.toString();
         if (body.length > MAX_BODY) { send(413, { error: 'Request too large' }); return; }
       }
-      const component = await generate(JSON.parse(body), controller.signal);
-      send(200, { component });
+      const result = await route.run(JSON.parse(body), controller.signal);
+      send(200, { [route.field]: result });
     } catch (error) {
       send(400, { error: error instanceof Error ? error.message.slice(0, 1600) : 'Generation failed' });
     } finally { busy = false; }

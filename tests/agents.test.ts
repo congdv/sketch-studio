@@ -1,6 +1,7 @@
 import { test } from 'node:test';
+import { sketchSchema } from '../server/schema.ts';
 import assert from 'node:assert/strict';
-import { providerArgs, readResult, runProcess, validRequest } from '../server/agents.ts';
+import { Job, providerArgs, readResult, runProcess, validRequest, validScriptRequest, validSketchRequest } from '../server/agents.ts';
 
 test('Codex is invoked read-only with a schema and a stdin prompt', () => {
   const args = providerArgs('codex', '/tmp/schema.json', '/tmp/result.json');
@@ -47,4 +48,33 @@ test('agent service errors expose the message rather than response metadata', as
   await assert.rejects(runProcess(process.execPath, ['-e',
     'console.log(JSON.stringify({is_error:true,result:"Usage limit reached",session_id:"private"})); process.exit(1)'], '', {}),
     (error: Error) => error.message === 'Usage limit reached');
+});
+
+test('script and sketch jobs use their own schemas', () => {
+  const script = providerArgs('claude', '/tmp/s', '/tmp/r', Job.Script);
+  assert.ok(script[script.indexOf('--json-schema') + 1].includes('"narration"'));
+  assert.ok(!script[script.indexOf('--json-schema') + 1].includes('"elements"'));
+  const sketch = providerArgs('claude', '/tmp/s', '/tmp/r', Job.Sketch);
+  assert.ok(sketch[sketch.indexOf('--json-schema') + 1].includes('"elements"'));
+  assert.ok(!sketch[sketch.indexOf('--json-schema') + 1].includes('"narration"'));
+});
+
+test('script requests validate provider, prompt, and an optional draft script', () => {
+  assert.deepEqual(validScriptRequest({ provider: 'claude', prompt: ' DNS ' }), { provider: 'claude', prompt: 'DNS' });
+  const draft = { name: 'DNS', scenes: [{ title: 'a', caption: 'b', narration: 'c', duration: 8 }] };
+  assert.deepEqual(validScriptRequest({ provider: 'codex', prompt: 'shorter', script: draft }).script, draft);
+  assert.throws(() => validScriptRequest({ provider: 'sh', prompt: 'x' }));
+  assert.throws(() => validScriptRequest({ provider: 'codex', prompt: '' }));
+  assert.throws(() => validSketchRequest({ provider: 'codex' }));
+  assert.equal(validSketchRequest({ provider: 'codex', script: draft }).script.scenes.length, 1);
+});
+
+test('sketch schema offers only the library components by name', () => {
+  const withLib = JSON.stringify(sketchSchema(['Poppy', 'Server']));
+  assert.ok(withLib.includes('"Poppy"') && withLib.includes('"component"'));
+  assert.ok(!JSON.stringify(sketchSchema([])).includes('"component"'));
+  const draft = { name: 'DNS', scenes: [{ title: 'a', caption: 'b', narration: 'c', duration: 8 }] };
+  const lib = [{ id: 'p', name: 'Poppy', size: [200, 200], elements: [] }];
+  assert.equal(validSketchRequest({ provider: 'codex', script: draft, components: lib }).components.length, 1);
+  assert.throws(() => validSketchRequest({ provider: 'codex', script: draft, components: [{ name: 1 }] }));
 });

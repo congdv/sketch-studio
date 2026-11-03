@@ -10,6 +10,7 @@ const FLYOUT_TOP = '170px';
 const SCENE_TOOLS: { tool: Tool; glyph: string; label: string; key?: string }[] = [
   { tool: Tool.Select, glyph: '↖', label: 'Select', key: 'V' },
   { tool: Tool.Pen, glyph: '✎', label: 'Pen', key: 'P' },
+  { tool: Tool.Lesson, glyph: '✦', label: 'AI' },
   { tool: Tool.Library, glyph: '❖', label: 'Library' },
   { tool: Tool.Sound, glyph: '♪', label: 'Sound' },
   { tool: Tool.Export, glyph: '⤓', label: 'Export' },

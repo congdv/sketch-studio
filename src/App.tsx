@@ -27,6 +27,7 @@ import { ShapePanel } from './components/ShapePanel';
 import { ShapeList } from './components/ShapeList';
 import { MotionCard } from './components/MotionCard';
 import { Timeline } from './components/Timeline';
+import { LessonWizard } from './components/LessonWizard';
 import { Card } from './components/ui';
 import { DEFAULT_ANIMATION } from './engine/timeline';
 
@@ -336,7 +337,8 @@ export default function App() {
             playback.stop(); setPreviewing(false); setSelected(null);
             setCurrentId(id); setSceneIndex(0);
           }}
-          onCreate={createProject} onRename={(name) => updateProject({ ...project, name })} onDelete={deleteProject} />}
+          onCreate={createProject} onRename={(name) => updateProject({ ...project, name })} onDelete={deleteProject}
+          onAiLesson={() => { createProject(); pickTool(Tool.Lesson); }} />}
         componentName={draft?.name ?? ''} componentSize={project.size}
         componentUses={draft ? componentUses(projects, draft.id) : 0}
         onComponentName={(name) => { if (draft) { setDraft({ ...draft, name }); } }}
@@ -414,6 +416,13 @@ export default function App() {
             onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'music':owner==='music'?null:owner);}}
             onChange={music=>updateProject({...project,music})}/></fieldset>
         </div>}
+
+        {!draft && <fieldset className="panelBody" disabled={mediaBusy} hidden={tool !== Tool.Lesson}>
+          <LessonWizard project={project} components={components} onBusy={(working) => {
+            if (working) { playback.stop(); setPreviewing(false); }
+            setGenerationBusy(working);
+          }} onProject={updateProject} />
+        </fieldset>}
 
         {!draft && <fieldset className="panelBody" disabled={busy} hidden={tool !== Tool.Export}>
           <ExportPanel key={project.id} project={project} duration={playback.timeline.duration}/>

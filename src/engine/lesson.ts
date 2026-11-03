@@ -1,0 +1,123 @@
+import type { DrawingComponent, ElementAnimation, Project, SceneElement } from './types.ts';
+import { parseComponent, placeComponent } from './components.ts';
+import { DEFAULT_ANIMATION, sceneDuration } from './timeline.ts';
+
+const LESSON_SIZE: [number, number] = [744, 860];
+const MAX_SCENES = 12;
+const MIN_SCENE_S = 3;
+const MAX_SCENE_S = 60;
+const MS_PER_SECOND = 1000;
+const MAX_TEXT = 2000;
+const MIN_ENTRANCE_MS = 100;
+const MIN_SCALE = 0.1;
+const MAX_SCALE = 4;
+const ENTRANCES = ['draw', 'fade', 'grow', 'slide', 'none'];
+const MOTIONS = ['none', 'sway', 'pulse', 'spin'];
+
+// Step 1 of an AI lesson: words only. Lengths are in seconds.
+export interface ScriptScene { title: string; caption: string; narration: string; duration: number }
+export interface LessonScript { name: string; scenes: ScriptScene[] }
+
+function record(value: unknown, name: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) { throw new Error(`${name} must be an object`); }
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown, name: string): string {
+  if (typeof value !== 'string' || value.length > MAX_TEXT) { throw new Error(`${name} must be text`); }
+  return value;
+}
+
+function scenes(value: unknown): unknown[] {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_SCENES) {
+    throw new Error(`Lesson needs 1–${MAX_SCENES} scenes`);
+  }
+  return value;
+}
+
+export function parseScript(value: unknown): LessonScript {
+  const s = record(value, 'Script');
+  return {
+    name: text(s.name, 'Name'),
+    scenes: scenes(s.scenes).map((raw, i) => {
+      const scene = record(raw, `Scene ${i + 1}`);
+      const seconds = typeof scene.duration === 'number' && Number.isFinite(scene.duration) ? scene.duration : 0;
+      return {
+        title: text(scene.title, 'Scene title'),
+        caption: text(scene.caption, 'Caption'),
+        narration: text(scene.narration, 'Narration'),
+        duration: Math.max(MIN_SCENE_S, Math.min(MAX_SCENE_S, Math.round(seconds * 10) / 10)),
+      };
+    }),
+  };
+}
+
+function num(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+// Agent timing is in seconds; keep the entrance inside the scene.
+function timing(raw: Record<string, unknown>, sceneMs: number): ElementAnimation {
+  const entrance = ENTRANCES.includes(raw.entrance as string) ? raw.entrance as ElementAnimation['entrance'] : DEFAULT_ANIMATION.entrance;
+  const motion = MOTIONS.includes(raw.motion as string) ? raw.motion as ElementAnimation['motion'] : 'none';
+  const duration = Math.max(MIN_ENTRANCE_MS, Math.min(sceneMs, Math.round(num(raw.duration) * MS_PER_SECOND)));
+  const start = Math.max(0, Math.min(sceneMs - duration, Math.round(num(raw.start) * MS_PER_SECOND)));
+  return { ...DEFAULT_ANIMATION, entrance, start, duration, motion };
+}
+
+// One drawn element: a primitive shape, or a library component placed by name.
+//   { shape: { type: 'component', name: 'Poppy', x, y, scale }, entrance, start, duration, motion }
+function element(raw: unknown, sceneMs: number, library: DrawingComponent[]): SceneElement {
+  const item = record(raw, 'Element');
+  const shape = record(item.shape, 'Shape');
+  const animation = timing(item, sceneMs);
+  if (shape.type !== 'component') {
+    const [parsed] = parseComponent({ id: 'shape', name: 'shape', size: LESSON_SIZE, elements: [shape] }).elements;
+    return { ...parsed, animation };
+  }
+
+  const name = text(shape.name, 'Component name');
+  const c = library.find((item) => item.name.toLowerCase() === name.toLowerCase());
+  if (!c) { throw new Error(`No component named "${name}" in the library`); }
+  const placed = placeComponent(c, [num(shape.x), num(shape.y)]);
+  return { ...placed, scale: Math.max(MIN_SCALE, Math.min(MAX_SCALE, num(shape.scale) || 1)), animation };
+}
+
+// Step 2: the agent's drawings for the approved script, one list per scene.
+export function parseSketch(script: LessonScript, sketch: unknown, library: DrawingComponent[] = []): SceneElement[][] {
+  const drawn = scenes(record(sketch, 'Sketch').scenes);
+  if (drawn.length !== script.scenes.length) {
+    throw new Error(`Drawings must cover all ${script.scenes.length} scenes`);
+  }
+
+  return script.scenes.map((s, i) => {
+    const items = record(drawn[i], `Scene ${i + 1}`).elements;
+    if (!Array.isArray(items)) { throw new Error(`Scene ${i + 1} needs an elements array`); }
+    return items.map((item) => element(item, Math.round(s.duration * MS_PER_SECOND), library));
+  });
+}
+
+// The open project's words as a script (lengths in seconds).
+export function scriptOf(project: Project): LessonScript {
+  return { name: project.name, scenes: project.scenes.map((s, i) => ({
+    title: s.title || `Scene ${i + 1}`, caption: s.caption, narration: s.narration ?? '',
+    duration: Math.round(sceneDuration(s) / 100) / 10,
+  })) };
+}
+
+// Put script words into the project, scene by scene. Drawings, audio and other
+// settings of each kept scene stay; extra script scenes start empty.
+export function applyScript(project: Project, script: LessonScript): Project {
+  return { ...project, scenes: script.scenes.map((s, i) => ({
+    ...(project.scenes[i] ?? { elements: [] }),
+    title: s.title, caption: s.caption, narration: s.narration, duration: Math.round(s.duration * MS_PER_SECOND),
+  })) };
+}
+
+// Replace each scene's drawings. Words stay as they are.
+export function applySketch(project: Project, drawings: SceneElement[][]): Project {
+  if (drawings.length !== project.scenes.length) {
+    throw new Error(`Drawings cover ${drawings.length} scenes but the project has ${project.scenes.length}. Sketch again.`);
+  }
+  return { ...project, scenes: project.scenes.map((s, i) => ({ ...s, elements: drawings[i] })) };
+}

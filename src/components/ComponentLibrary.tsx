@@ -7,7 +7,7 @@ import { Variant } from './variant';
 
 const AGENTS: { value: Provider; label: string }[] = [
   { value: 'claude', label: 'Claude Code' },
-  { value: 'codex', label: 'Codex' },
+  { value: 'codex', label: 'ChatGPT' },
 ];
 
 interface Props {
@@ -47,7 +47,7 @@ export function ComponentLibrary({ components, draft, onNew, onOpen, onPlace, on
   }
 
   const agentOptions = AGENTS.map((a) => ({ ...a, disabled: busy || agents?.[a.value] === false,
-    title: agents ? agents[a.value] ? 'Installed' : 'Not installed' : undefined }));
+    title: a.value === 'codex' ? 'ChatGPT through the Codex CLI' : undefined }));
 
   return <>
     {!draft && <div className="cardHead"><h2 className="panelTitle">Components</h2>

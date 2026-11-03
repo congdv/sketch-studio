@@ -5,12 +5,12 @@ import { EventEmitter } from 'node:events';
 import { agentApi } from '../server/api.ts';
 
 // Exercise the HTTP boundary without opening a listening socket or invoking an agent.
-async function request(headers: Record<string, string>, body = '{}') {
+async function request(headers: Record<string, string>, body = '{}', url = '/api/agents/generate') {
   const plugin = agentApi();
   let middleware: (req: unknown, res: unknown, next: () => void) => void;
   (plugin.configureServer as Function)({ middlewares: { use(fn: typeof middleware) { middleware = fn; } } });
   return new Promise<{ status: number; body: { error: string } }>((resolve, reject) => {
-    const req = Object.assign(Readable.from([body]), { url: '/api/agents/generate', method: 'POST', headers });
+    const req = Object.assign(Readable.from([body]), { url, method: 'POST', headers });
     const res = Object.assign(new EventEmitter(), {
       status: 0,
       writeHead(status: number) { this.status = status; },
@@ -27,12 +27,21 @@ test('agent endpoint rejects cross-origin and non-local hosts', async () => {
 
 test('agent endpoint requires JSON and rejects oversized input', async () => {
   assert.equal((await request({ host: 'localhost:5173' })).status, 415);
-  assert.equal((await request({ host: 'localhost:5173', 'content-type': 'application/json' }, 'x'.repeat(256001))).status, 413);
+  assert.equal((await request({ host: 'localhost:5173', 'content-type': 'application/json' }, 'x'.repeat(2_000_001))).status, 413);
 });
 
 test('invalid requests never reach the agent process', async () => {
   const result = await request({ host: 'localhost:5173', origin: 'http://localhost:5173', 'content-type': 'application/json' },
     JSON.stringify({ provider: 'sh', prompt: 'run anything' }));
   assert.equal(result.status, 400);
-  assert.equal(result.body.error, 'Choose Codex or Claude Code');
+  assert.equal(result.body.error, 'Choose ChatGPT or Claude Code');
+});
+
+test('script and sketch endpoints validate before reaching the agent process', async () => {
+  for (const url of ['/api/agents/script', '/api/agents/sketch']) {
+    const result = await request({ host: 'localhost:5173', origin: 'http://localhost:5173', 'content-type': 'application/json' },
+      JSON.stringify({ provider: 'sh', prompt: 'run anything' }), url);
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, 'Choose ChatGPT or Claude Code');
+  }
 });
