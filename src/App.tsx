@@ -458,7 +458,7 @@ export default function App({ studio }: { studio: Studio }) {
             </>}
             <div className="error" role="status">{saveError}</div>
           </> : element || picked.length > 1 ? shapePanel
-            : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length}
+            : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length} ccOn={project.cc !== false}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
         </fieldset>

@@ -85,17 +85,14 @@ function wrap(text: string, width: number): string[] {
   return lines;
 }
 
-// Top edge of the caption box, or the page bottom margin when there is none.
-function captionTop(s: Scene,p: Project): number {
-  return s.caption?p.size[1]-40-(wrap(s.caption,36).length*38+24):p.size[1]-40;
+// Scenes with CC lines show the spoken line in the caption's place instead of the caption.
+function usesCc(s: Scene,p: Project): boolean {
+  return p.cc!==false&&(s.subtitles?.length??0)>0;
 }
 
-// Closed caption of the spoken line: dark box just above the scene caption.
 function subtitle(s: Scene,time: number,p: Project): string {
-  const cue=p.cc===false?undefined:cueAt(s.subtitles??[],time);
-  if(!cue){return '';}
-  const lines=wrap(cue.text,32);const h=lines.length*34+18;const y=captionTop(s,p)-12-h;
-  return `<g><rect x="40" y="${y}" width="${p.size[0]-80}" height="${h}" rx="12" fill="#222" fill-opacity=".8"/>${lines.map((l,i)=>`<text x="${p.size[0]/2}" y="${y+4+34*(i+1)}" text-anchor="middle" font-size="28" font-weight="700" fill="#fff">${xml(l)}</text>`).join('')}</g>`;
+  const cue=cueAt(s.subtitles??[],time);
+  return cue?caption({...s,caption:cue.text},p):'';
 }
 
 function caption(s: Scene,p: Project): string {
@@ -189,7 +186,7 @@ export function compileTimeline(project: Project) {
       for(let x=0;x<=project.size[0];x+=40){grid+=`<path d="M ${x} 0 V ${project.size[1]}"/>`;}
       for(let y=0;y<=project.size[1];y+=40){grid+=`<path d="M 0 ${y} H ${project.size[0]}"/>`;}
     }
-    const body=`<rect width="100%" height="100%" fill="${PAPER}"/><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}${caption(current.scene,project)}${subtitle(current.scene,current.time,project)}`;
+    const body=`<rect width="100%" height="100%" fill="${PAPER}"/><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}${usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${project.size.join(' ')}" preserveAspectRatio="xMidYMid meet"><g font-family="Gaegu, cursive" fill="#222">${body}</g></svg>`;
   };
   return {duration:start,scenes,locate,frame};

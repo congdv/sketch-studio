@@ -65,3 +65,15 @@ test('export keeps valid captions and rejects broken ones', async () => {
   assert.throws(() => exportProject(bad), /caption/);
   assert.throws(() => exportProject({ ...project(), cc: 'yes' as unknown as boolean }), /caption/i);
 });
+
+test('captions take the scene caption\'s place when a scene has them', () => {
+  const p = project();
+  p.scenes[0].caption = 'Static caption';
+  p.scenes[1].subtitles = [];
+  p.scenes[1].caption = 'Kept caption';
+  const t = compileTimeline(p);
+  assert.ok(!t.frame(1000).includes('Static caption'), 'replaced while it has CC lines');
+  assert.ok(!t.frame(2500).includes('Static caption'), 'also between lines');
+  assert.ok(t.frame(4000).includes('Kept caption'), 'scenes without CC keep their caption');
+  assert.ok(compileTimeline({ ...p, cc: false }).frame(1000).includes('Static caption'), 'CC off brings the caption back');
+});

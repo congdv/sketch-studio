@@ -13,6 +13,7 @@ interface Props {
   scene: Scene;
   index: number;
   count: number;
+  ccOn: boolean;
   advanced: ReactNode;
   onScene: (scene: Scene) => void;
   onSelect: (index: number, additive?: boolean) => void;
@@ -20,7 +21,7 @@ interface Props {
 }
 
 // Nothing selected: scene title, caption, length, shape list.
-export function ScenePanel({ scene, index, count, advanced, onScene, onSelect, onSound }: Props) {
+export function ScenePanel({ scene, index, count, ccOn, advanced, onScene, onSelect, onSound }: Props) {
   const length = sceneDuration(scene);
 
   // Automatic length becomes a fixed one only when the user changes it.
@@ -40,7 +41,7 @@ export function ScenePanel({ scene, index, count, advanced, onScene, onSelect, o
     <Card>
       <label className="field"><span className="hint">Scene title</span>
         <input className="input" value={scene.title ?? ''} onChange={(e) => onScene({ ...scene, title: e.target.value })} /></label>
-      <label className="field"><span className="hint">Caption</span>
+      <label className="field"><span className="hint">Caption{scene.subtitles?.length && ccOn ? ' · hidden: this scene shows its CC lines instead' : ''}</span>
         <textarea className="textarea caption" rows={2} value={scene.caption}
           onChange={(e) => onScene({ ...scene, caption: e.target.value })} /></label>
       <div className="grid2">

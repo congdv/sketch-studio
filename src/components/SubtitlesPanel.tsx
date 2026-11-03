@@ -49,7 +49,7 @@ export function SubtitlesPanel({ scene, cc, onScene, onCc }: Props) {
   }
 
   return <Card title="CC · captions of your voice">
-    <label className="check"><input type="checkbox" checked={cc} onChange={(e) => onCc(e.target.checked)} />Show captions in the video</label>
+    <label className="check"><input type="checkbox" checked={cc} onChange={(e) => onCc(e.target.checked)} />Show captions in the video, in place of the scene caption</label>
     <Button variant={cues.length ? Variant.Ghost : Variant.Primary} className="wide" disabled={!scene.narration?.trim()} onClick={fromScript}>
       ✦ Make from script</Button>
     <span className="hint">{scene.narration?.trim()
