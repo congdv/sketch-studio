@@ -22,13 +22,14 @@ interface Props {
   hint?: string;
   onChange: (animation: ElementAnimation | undefined) => void;
   onPlay?: () => void;
+  playLabel?: string;
 }
 
 const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n * 1000) / 1000));
 
 // How a shape comes in and what it does while it stays.
-export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay }: Props) {
+export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay, playLabel = '▶ Play in scene' }: Props) {
   const set = (patch: Partial<ElementAnimation>) => onChange({ ...a, ...patch });
   const nudge = (key: 'start' | 'duration' | 'period' | 'amount', delta: number, min: number, max: number) =>
     () => set({ [key]: clamp(a[key] + delta, min, max) });
@@ -37,7 +38,7 @@ export function MotionCard({ animation: a, custom, element, hint, onChange, onPl
   const amountStep = a.motion === 'pulse' ? PULSE_STEP_PCT : SWAY_STEP_DEG;
   const amountLabel = a.motion === 'pulse' ? `${Math.round(a.amount)}%` : `${Math.round(a.amount)}°`;
 
-  return <Card title="Motion" action={onPlay && <button type="button" className="btn btn-text" onClick={onPlay}>▶ Play in scene</button>}>
+  return <Card title="Motion" action={onPlay && <button type="button" className="btn btn-text" onClick={onPlay}>{playLabel}</button>}>
     {element && <AnimationPreview element={element} animation={a} />}
     <span className="hint">How it comes in</span>
     <Segmented label="Entrance" value={a.entrance} onChange={(entrance) => set({ entrance })}

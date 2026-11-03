@@ -26,9 +26,14 @@ export function previewTimeline(element: SceneElement, animation: ElementAnimati
 
 // Whole-component playback for the component editor, on the component's own canvas.
 // Uses its motion setting, or else a length that lets every part play in full.
-export function componentPreview(c: DrawingComponent, animation = c.animation) {
+// Entrance used when the component has no motion setting: long enough for every part.
+export function componentEntrance(c: DrawingComponent): ElementAnimation {
   const span = Math.max(0, ...c.elements.map((e) => e.animation ? e.animation.start + e.animation.duration : 0));
-  const entrance = animation ?? { ...DEFAULT_ANIMATION, duration: Math.max(MIN_ENTRANCE_MS, span, c.elements.length * PART_MS) };
+  return { ...DEFAULT_ANIMATION, duration: Math.max(MIN_ENTRANCE_MS, span, c.elements.length * PART_MS) };
+}
+
+export function componentPreview(c: DrawingComponent, animation = c.animation) {
+  const entrance = animation ?? componentEntrance(c);
   const duration = entrance.duration + (entrance.motion === 'none' ? 0 : entrance.period) + HOLD_MS;
 
   const project: Project = {

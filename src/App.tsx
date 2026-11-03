@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { JsonEditor } from "./components/JsonEditor";
 import { ProjectMenu } from "./components/ProjectMenu";
 import { StageView } from "./components/StageView";
@@ -33,7 +33,7 @@ import { MotionCard } from './components/MotionCard';
 import { Timeline } from './components/Timeline';
 import { LessonWizard } from './components/LessonWizard';
 import { Card } from './components/ui';
-import { DEFAULT_ANIMATION } from './engine/timeline';
+import { componentEntrance } from './engine/preview';
 
 const DEFAULT_PEN_WIDTH = 4;
 const PLAY_LEAD_IN_MS = 300;
@@ -76,6 +76,9 @@ export default function App({ studio }: { studio: Studio }) {
   },[]);
   const playback=usePlayback(project,stage,onPreview);
   const componentPlay = useComponentPlay(stage);
+  // The whole component as one placed copy, for the Motion card's looping preview.
+  const draftCopy = useMemo(() => draft && placeComponent({ id: draft.id, name: draft.name, size: draft.size,
+    elements: draft.scenes[0].elements as DrawingComponent['elements'] }, [0, 0]), [draft]);
 
   const mode: Mode = recording ? Mode.Record : draft ? Mode.Component : previewing || playback.active ? Mode.Play : Mode.Edit;
   const penOn = tool === Tool.Pen && (mode === Mode.Edit || mode === Mode.Component);
@@ -433,28 +436,15 @@ export default function App({ studio }: { studio: Studio }) {
         <fieldset className="panelBody" disabled={busy} hidden={!(tool === Tool.Select || (draft && tool !== Tool.Pen))}>
           {draft ? <>
             {element ? shapePanel : <>
-              <PasteSvg name={draft.name} size={draft.size} onUse={(size, elements) => {
-                setSelected(null);
-                setDraft({ ...draft, size, scenes: [{ ...draft.scenes[0], elements }] });
-              }} />
+              <MotionCard animation={draft.componentAnimation ?? componentEntrance(drawing!)} custom={!!draft.componentAnimation}
+                element={draftCopy ?? undefined}
+                hint="How every placed copy comes in, unless a copy sets its own."
+                playLabel={componentPlay.playing ? '❚❚ Stop' : '▶ Play on canvas'} onPlay={toggleComponentPlay}
+                onChange={(componentAnimation) => setDraft({ ...draft, componentAnimation })} />
               <Card title="Parts">
                 <ShapeList scene={scene} selected={selected} onSelect={selectElement} onScene={updateScene} />
                 <span className="hint">Click a part to edit it. Drag rows to change the drawing order.</span>
               </Card>
-              <Card title="Canvas">
-                <div className="grid2">
-                  {(['W', 'H'] as const).map((label, axis) => <label key={label} className="inline"><span>{label}</span>
-                    <input type="number" aria-label={`Canvas ${label}`} min="1" max={MAX_CANVAS} value={draft.size[axis]} onChange={(e) => {
-                      const n = e.target.valueAsNumber;
-                      if (!Number.isFinite(n) || n < 1 || n > MAX_CANVAS) { return; }
-                      const size: [number, number] = axis === 0 ? [n, draft.size[1]] : [draft.size[0], n];
-                      setDraft({ ...draft, size });
-                    }} /></label>)}
-                </div>
-              </Card>
-              <MotionCard animation={draft.componentAnimation ?? DEFAULT_ANIMATION} custom={!!draft.componentAnimation}
-                hint="How every placed copy comes in, unless a copy sets its own."
-                onChange={(componentAnimation) => setDraft({ ...draft, componentAnimation })} />
             </>}
             <div className="error" role="status">{saveError}</div>
           </> : element || picked.length > 1 ? shapePanel
@@ -467,7 +457,7 @@ export default function App({ studio }: { studio: Studio }) {
           onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}
 
         {/* Stateful panels stay mounted: unmounting cancels uploads and generation. */}
-        <fieldset disabled={mediaBusy} className={draft ? 'panelBody aiFirst' : 'panelBody'}
+        <fieldset disabled={mediaBusy} className="panelBody"
           hidden={draft ? !!element : tool !== Tool.Library}>
           <ComponentLibrary components={components} draft={drawing} onBusy={(working) => {
             if (working) { playback.stop(); setPreviewing(false); stage.current?.show(sceneIndex, false); }
@@ -476,6 +466,24 @@ export default function App({ studio }: { studio: Studio }) {
             onNew={() => { openComponent({ id: crypto.randomUUID(), name: 'New component', size: [400, 400], elements: [] }); }}
             onOpen={openComponent} onPlace={addComponent} onGenerate={(c) => { openComponent(c); }} />
         </fieldset>
+
+        {draft && !element && <div className="panelBody">
+          <PasteSvg name={draft.name} size={draft.size} onUse={(size, elements) => {
+            setSelected(null);
+            setDraft({ ...draft, size, scenes: [{ ...draft.scenes[0], elements }] });
+          }} />
+          <Card title="Canvas">
+            <div className="grid2">
+              {(['W', 'H'] as const).map((label, axis) => <label key={label} className="inline"><span>{label}</span>
+                <input type="number" aria-label={`Canvas ${label}`} min="1" max={MAX_CANVAS} value={draft.size[axis]} onChange={(e) => {
+                  const n = e.target.valueAsNumber;
+                  if (!Number.isFinite(n) || n < 1 || n > MAX_CANVAS) { return; }
+                  const size: [number, number] = axis === 0 ? [n, draft.size[1]] : [draft.size[0], n];
+                  setDraft({ ...draft, size });
+                }} /></label>)}
+            </div>
+          </Card>
+        </div>}
 
         {!draft && <div className="panelBody" hidden={tool !== Tool.Sound}>
           <div><h2 className="panelTitle">Sound</h2><div className="panelSub">Scene {sceneIndex + 1} · {sceneTitle}</div></div>
