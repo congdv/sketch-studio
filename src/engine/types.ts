@@ -93,6 +93,8 @@ export interface CaptionStyle {
   size?: 'small' | 'medium' | 'large';
   place?: 'bottom' | 'middle' | 'top';
   color?: string;
+  // Box colour; the marker colour for highlight, the edge colour for outline.
+  background?: string;
 }
 
 export interface Project {

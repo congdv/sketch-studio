@@ -55,3 +55,13 @@ test('export rejects an unknown caption style', async () => {
   assert.equal(exportProject({ ...p, captionStyle: { look: 'dark' } }).captionStyle?.look, 'dark');
   assert.throws(() => exportProject({ ...p, captionStyle: { look: 'neon' } }), /caption/);
 });
+
+test('background colour fills the box, the marker or the outline', () => {
+  assert.ok(captionSvg('Hi', SIZE, { background: 'blue' }).includes(`fill="${PALETTE.blue}"`));
+  assert.ok(captionSvg('Hi', SIZE, { look: CaptionLook.Dark, background: 'red' }).includes(`fill="${PALETTE.red}"`));
+  assert.ok(captionSvg('Hi', SIZE, { look: CaptionLook.Highlight, background: 'pink' }).includes(`fill="${PALETTE.pink}"`));
+  assert.ok(captionSvg('Hi', SIZE, { look: CaptionLook.Outline, background: 'blue' }).includes(`stroke="${PALETTE.blue}"`));
+  assert.ok(captionSvg('Hi', SIZE, { background: 'none' }).includes('fill="none"'));
+  assert.equal(parseCaptionStyle({ background: 'green' })?.background, 'green');
+  assert.throws(() => parseCaptionStyle({ background: 7 }));
+});
