@@ -44,6 +44,8 @@ interface Props {
   onStroke: (points: Point[]) => void;
   onSelect: (index: number | null, additive?: boolean) => void;
   onMove: (index: number, element: SceneElement) => void;
+  // Several picked shapes moved together.
+  onMoveMany?: (changes: [number, SceneElement][]) => void;
   onDropComponent?: (id: string, point: Point) => void;
   // Caption area; clicking it opens the caption style.
   captionHit?: Bounds;
@@ -52,7 +54,7 @@ interface Props {
   onPickArea?: (indexes: number[], additive: boolean) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
   const [unit, setUnit] = useState(1);
@@ -60,6 +62,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
   const [live, setLive] = useState<Point[]>([]);
   const handleDrag = useRef<{ sceneKey: string; index: number; point: number; element: SceneElement } | null>(null);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
+  const groupDrag = useRef<{ sceneKey: string; start: Point; items: [number, SceneElement][] } | null>(null);
   const area = useRef<{ start: Point; additive: boolean } | null>(null);
   const [areaBox, setAreaBox] = useState<Bounds | null>(null);
   const resize = useRef<{ sceneKey: string; index: number; corner: Corner; from: Bounds; element: SceneElement } | null>(null);
@@ -118,6 +121,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     }
     const index = Number(target.getAttribute('data-index'));
     if (e.shiftKey || e.metaKey) { onSelect(index, true); return; }
+    // Pressing a picked shape drags the whole pick and keeps it picked.
+    if (onMoveMany && picked.length > 1 && picked.includes(index)) {
+      groupDrag.current = { sceneKey, start: point(e), items: picked.map((i) => [i, structuredClone(elements[i])]) };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     drag.current = { sceneKey, index, start: point(e), element: structuredClone(elements[index]) };
     e.currentTarget.setPointerCapture(e.pointerId);
     onSelect(index);
@@ -201,14 +210,21 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               onMove(index, movePoint(element, pointIndex, point(e)));
               return;
             }
+            if (groupDrag.current && onMoveMany) {
+              if (groupDrag.current.sceneKey !== sceneKey) { groupDrag.current = null; return; }
+              const [x, y] = point(e);
+              const { start: [sx, sy], items } = groupDrag.current;
+              onMoveMany(items.map(([i, el]) => [i, moveElement(el, x - sx, y - sy)]));
+              return;
+            }
             if (!drag.current || drag.current.sceneKey !== sceneKey) { drag.current = null; return; }
             const [x, y] = point(e);
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={(e) => { finishArea(point(e)); drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
-          onPointerCancel={() => { area.current = null; setAreaBox(null); drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
-          onLostPointerCapture={() => { drag.current = null; handleDrag.current = null; resize.current = null; }}
+          onPointerUp={(e) => { finishArea(point(e)); groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
+          onPointerCancel={() => { area.current = null; setAreaBox(null); groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
+          onLostPointerCapture={() => { groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; }}
           onDoubleClick={editPoints}>
           {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
             className="captionHit" role="button" aria-label="Caption style" />}

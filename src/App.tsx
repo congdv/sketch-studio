@@ -283,6 +283,12 @@ export default function App({ studio }: { studio: Studio }) {
     updateScene({ ...scene, elements: scene.elements.map((el, j) => j === index ? element : el) });
   }
 
+  function moveMany(changes: [number, SceneElement][]) {
+    const scene = project.scenes[sceneIndex];
+    const next = new Map(changes);
+    updateScene({ ...scene, elements: scene.elements.map((el, j) => next.get(j) ?? el) });
+  }
+
   function deleteElement() {
     const scene = project.scenes[sceneIndex];
     updateScene({ ...scene, elements: scene.elements.filter((_, j) => j !== selected) });
@@ -495,7 +501,7 @@ export default function App({ studio }: { studio: Studio }) {
         <StageView ratio={ratio} onReady={onReady} size={project.size}
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
           elements={sceneElements} selected={selected} picked={picked}
-          captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle} onPickArea={pickArea}
+          captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle} onPickArea={pickArea} onMoveMany={moveMany}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
