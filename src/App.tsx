@@ -20,6 +20,7 @@ import { ComponentLibrary } from './components/ComponentLibrary';
 import { componentUses, groupComponent, parseComponent, placeComponent, shapesInside, syncComponent } from './engine/components';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
+import { useComponentPlay } from './components/useComponentPlay';
 import type { DrawingComponent, Point } from './engine/types';
 import { Mode, Tool } from './components/tool';
 import { Header } from './components/Header';
@@ -73,6 +74,7 @@ export default function App({ studio }: { studio: Studio }) {
     if(index!==null){setSceneIndex(index);}setPreviewing(active);
   },[]);
   const playback=usePlayback(project,stage,onPreview);
+  const componentPlay = useComponentPlay(stage);
 
   const mode: Mode = recording ? Mode.Record : draft ? Mode.Component : previewing || playback.active ? Mode.Play : Mode.Edit;
   const penOn = tool === Tool.Pen && (mode === Mode.Edit || mode === Mode.Component);
@@ -100,6 +102,7 @@ export default function App({ studio }: { studio: Studio }) {
 
   function updateProject(next: Project) {
     playback.stop();
+    if (componentPlay.playing) { componentPlay.stop(); }
     setPreviewing(false);
     if (draft) { setDraft(next); return; }
     setProjects((list) => list.map((p) => (p.id === next.id ? next : p)));
@@ -119,6 +122,7 @@ export default function App({ studio }: { studio: Studio }) {
   }
 
   function closeComponent() {
+    if (componentPlay.playing) { componentPlay.stop(); }
     playback.stop(); setPreviewing(false); setSelected(null);
     setDraft(null); setSceneIndex(returnScene.current); setTool(returnTool.current);
   }
@@ -159,6 +163,14 @@ export default function App({ studio }: { studio: Studio }) {
     const end = entry.offset + entry.duration;
     const here = playback.time >= entry.offset && playback.time < end - END_SLACK_MS ? playback.time : entry.offset;
     playback.play(from ?? here, end);
+  }
+
+  // Component editor: play the whole component on its canvas, or stop.
+  function toggleComponentPlay() {
+    if (componentPlay.playing) { componentPlay.stop(); return; }
+    if (!drawing) { return; }
+    setSelected(null);
+    componentPlay.play(drawing);
   }
 
   function replay() { playScene(playback.timeline.scenes[sceneIndex].offset); }
@@ -321,7 +333,8 @@ export default function App({ studio }: { studio: Studio }) {
         e.preventDefault();
         if (playback.active) { playback.stop(); return; }
         if (recording) { playback.play(); return; }
-        if (!draft) { playScene(); }
+        if (draft) { toggleComponentPlay(); return; }
+        playScene();
         return;
       }
       if (draft) {
@@ -391,7 +404,8 @@ export default function App({ studio }: { studio: Studio }) {
         onPrev={() => goScene(sceneIndex - 1)} onNext={() => goScene(sceneIndex + 1)}
         onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}
         onPause={() => playback.stop()} onBackToEdit={backToEdit}
-        onDiscard={closeComponent} onSave={saveComponent} />
+        onDiscard={closeComponent} onSave={saveComponent}
+        componentPlaying={componentPlay.playing} onPlayComponent={toggleComponentPlay} />
 
       <ToolRail tool={tool} inComponent={!!draft} disabled={busy} onTool={pickTool} onAddShape={addElement} />
 
@@ -401,7 +415,7 @@ export default function App({ studio }: { studio: Studio }) {
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
           elements={sceneElements} selected={selected} picked={picked}
           marks={marks} badgeMode={badgeMode}
-          editing={!recording && !previewing && !busy} onSelect={selectElement} onMove={updateElement}
+          editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
             const c = components.find((item) => item.id === id);
             if (c) { addComponent(c, point); }

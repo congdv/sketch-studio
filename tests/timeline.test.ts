@@ -101,3 +101,14 @@ test('retime keeps the entrance inside the scene',()=>{
   assert.equal(elementAnimations({...scene,elements:retime(scene,0,-300)})[0].start,0);
   assert.equal(elementAnimations({...scene,elements:retime(scene,0,9000)})[0].start,3700);
 });
+
+test('component parts with long own timings still finish within the copy\'s entrance', () => {
+  const anim = (start: number, duration: number) => ({ entrance: 'draw' as const, start, duration, motion: 'none' as const, amount: 3, period: 2400 });
+  const part = (text: string, start: number) => ({ type: 'text' as const, x: 10, y: 40, text, animation: anim(start, 700) });
+  const group = { type: 'group' as const, id: 'c', componentId: 'c', name: 'Map', size: [200, 200] as [number, number],
+    x: 0, y: 0, scale: 1, rotation: 0, elements: [part('PROVINCES', 0), part('TERRITORIES', 20000)], animation: anim(0, 2000) };
+  const t = compileTimeline({ id: 'p', name: 'P', size: [400, 400], paper: 'plain', scenes: [{ duration: 3000, caption: '', elements: [group] }] });
+  const shown = (frame: string, word: string) => new RegExp(`<g opacity="1"><text[^>]*>${word}<`).test(frame);
+  assert.ok(shown(t.frame(2500), 'TERRITORIES'), 'last part is drawn once the copy\'s entrance ends');
+  assert.ok(!shown(t.frame(500), 'TERRITORIES'), 'and still comes in after the first part');
+});

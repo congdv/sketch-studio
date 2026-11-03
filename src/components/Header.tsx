@@ -23,6 +23,8 @@ interface Props {
   onPause: () => void;
   onBackToEdit: () => void;
   onDiscard: () => void;
+  componentPlaying: boolean;
+  onPlayComponent: () => void;
   onSave: () => void;
 }
 
@@ -57,7 +59,9 @@ export function Header(p: Props) {
     {p.mode === Mode.Component && <>
       <div className="chip">❖ Component editor</div>
       <input className="nameInput" aria-label="Component name" value={p.componentName} onChange={(e) => p.onComponentName(e.target.value)} />
-      <div className="headNote">Canvas {p.componentSize[0]} × {p.componentSize[1]}</div>
+      <div className="headNote">Canvas {Math.round(p.componentSize[0])} × {Math.round(p.componentSize[1])}</div>
+      <button type="button" className={`roundBtn ${p.componentPlaying ? 'filled' : ''}`} title="Play the component (Space)"
+        onClick={p.onPlayComponent}>{p.componentPlaying ? '❚❚' : '▶'}</button>
       <div className="spacer" />
       <div className="headNote">{p.componentUses ? `Used ${p.componentUses} times · saving updates every copy` : 'Not placed yet'}</div>
       <Button variant={Variant.Text} onClick={p.onDiscard}>Discard draft</Button>

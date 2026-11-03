@@ -88,7 +88,8 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
       </>}
       {element.type !== 'text' && element.type !== 'group' && <>
         <span className="hint">Line colour · {element.stroke ?? 'ink'}</span>
-        <Swatches label="Line colour" value={element.stroke ?? 'ink'} onChange={(stroke) => onChange({ ...element, stroke })} />
+        <Swatches label="Line colour" allowNone={FILL_TYPES.has(element.type)} value={element.stroke ?? 'ink'}
+          onChange={(stroke) => onChange({ ...element, stroke })} />
         {FILL_TYPES.has(element.type) && <>
           <span className="hint">Fill · {element.fill ?? NO_COLOR}</span>
           <Swatches label="Fill colour" allowNone value={element.fill ?? NO_COLOR} onChange={(fill) => onChange({ ...element, fill })} />

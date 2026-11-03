@@ -58,7 +58,10 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
   let paint:Painter;
   if(e.type==='group') {
     const children=e.elements.map((child,i)=>({child,paint:shapePainter(child,seed+i+1),animated:child.animation?elementPainter(child,seed+i+1,child.animation):null}));
-    paint=(p,time)=>`<g transform="translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})">${children.map(({paint,animated},i)=>animated?animated(time-animation.start):paint(animation.entrance==='draw'?clamp(p*children.length-i):1,0)).join('')}</g>`;
+    // Parts with their own timing play inside the copy's entrance, squeezed if they run longer.
+    const span=Math.max(0,...e.elements.map(c=>c.animation?c.animation.start+c.animation.duration:0));
+    const squeeze=span>animation.duration?span/animation.duration:1;
+    paint=(p,time)=>`<g transform="translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})">${children.map(({paint,animated},i)=>animated?animated((time-animation.start)*squeeze):paint(animation.entrance==='draw'?clamp(p*children.length-i):1,0)).join('')}</g>`;
   } else {paint=shapePainter(e,seed);}
   const b=bounds(e);const cx=b.x+b.w/2;const cy=b.y+b.h/2;
   return time=>{
