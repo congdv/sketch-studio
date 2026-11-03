@@ -13,6 +13,7 @@ import { usePlayback } from './components/usePlayback';
 import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
+import { SubtitlesPanel } from './components/SubtitlesPanel';
 import type { ElementType, Project, Scene, SceneElement } from "./engine/types";
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
@@ -481,6 +482,7 @@ export default function App({ studio }: { studio: Studio }) {
           <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='music'}><NarrationPanel key={`${project.id}:${sceneIndex}`} scene={scene}
             onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'narration':owner==='narration'?null:owner);}}
             onChange={updateScene}/></fieldset>
+          <SubtitlesPanel scene={scene} cc={project.cc !== false} onScene={updateScene} onCc={(cc) => updateProject({ ...project, cc })} />
           <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='narration'}><BackgroundMusicPanel key={project.id} music={project.music}
             onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'music':owner==='music'?null:owner);}}
             onChange={music=>updateProject({...project,music})}/></fieldset>
@@ -503,7 +505,8 @@ export default function App({ studio }: { studio: Studio }) {
       {!draft && <Timeline scenes={playback.timeline.scenes} sceneIndex={sceneIndex} time={playback.time}
         playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={project.music}
         onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
-        onRetime={retimeElement} onScene={goScene} onAddScene={addScene} onAudio={() => pickTool(Tool.Sound)} />}
+        onRetime={retimeElement} onScene={goScene} onAddScene={addScene} onAudio={() => pickTool(Tool.Sound)}
+        onCues={(subtitles) => updateScene({ ...scene, subtitles })} />}
     </div>
   );
 }

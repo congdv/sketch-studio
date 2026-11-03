@@ -70,10 +70,15 @@ export interface GroupEl extends DrawingComponent {
 
 export type SceneElement = ShapeElement | GroupEl;
 
+// One closed-caption line, ms from the scene start.
+export interface Cue { start: number; end: number; text: string }
+
 export interface Scene {
   caption: string;
   title?: string;
   narration?: string;
+  // Closed captions of the narration.
+  subtitles?: Cue[];
   duration?: number;
   audio?: SceneAudio;
   // Keep the previous scene's drawing and only add this scene's elements.
@@ -83,6 +88,8 @@ export interface Scene {
 }
 
 export interface Project {
+  // Show closed captions in the video (default on).
+  cc?: boolean;
   music?: BackgroundMusic;
   componentAnimation?: ElementAnimation;
   id: string;

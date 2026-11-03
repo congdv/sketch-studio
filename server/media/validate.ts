@@ -1,6 +1,7 @@
 import { parseComponent } from '../../src/engine/components.ts';
 import { parseAnimation } from '../../src/engine/animation.ts';
 import { compileTimeline } from '../../src/engine/timeline.ts';
+import { parseCues } from '../../src/engine/subtitles.ts';
 import type { Project, SceneElement } from '../../src/engine/types.ts';
 import { UUID } from './process.ts';
 
@@ -16,6 +17,7 @@ export function exportProject(value:unknown):Project{
       throw new Error('Invalid background music settings');
     }
   }
+  if(p.cc!==undefined&&typeof p.cc!=='boolean'){throw new Error('Closed captions setting must be on or off');}
   let count=0;
   const scenes=p.scenes.map(s=>{
     if(!s||typeof s.caption!=='string'||s.caption.length>2000||!Array.isArray(s.elements)||s.elements.length>200){throw new Error('Invalid scene');}
@@ -31,7 +33,7 @@ export function exportProject(value:unknown):Project{
       if(![e.x,e.y,e.scale,e.rotation].every(Number.isFinite)||e.scale<0.05||e.scale>20||Math.abs(e.x)>10000||Math.abs(e.y)>10000||Math.abs(e.rotation)>10000){throw new Error('Invalid component transform');}
       return {...parseComponent(e),type:'group',componentId:String(e.componentId),x:e.x,y:e.y,scale:e.scale,rotation:e.rotation,animation:parseAnimation(e.animation)};
     });
-    return {...s,elements};
+    return {...s,elements,...(s.subtitles===undefined?{}:{subtitles:parseCues(s.subtitles)})};
   });
   const project={...p,scenes};
   if(compileTimeline(project).duration>180000){throw new Error('YouTube Shorts export supports up to 3 minutes');}

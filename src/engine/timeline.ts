@@ -6,6 +6,7 @@ import type { ElementAnimation, Project, Scene, SceneElement, ShapeElement } fro
 import { bounds } from './geometry.ts';
 import { resolveColor } from './palette.ts';
 import { animationTiming } from './timing.ts';
+import { cueAt } from './subtitles.ts';
 
 const PAPER = '#f8f5ea';
 export const DEFAULT_ANIMATION: ElementAnimation = { entrance:'draw',start:0,duration:1000,motion:'none',amount:3,period:2400 };
@@ -75,13 +76,31 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
   };
 }
 
-function caption(s: Scene,p: Project): string {
-  if(!s.caption){return '';}
+function wrap(text: string, width: number): string[] {
   const lines:string[]=[];let line='';
-  for(const word of s.caption.split(' ')){
-    if(line&&(line+' '+word).length>36){lines.push(line);line=word;}else{line=line?line+' '+word:word;}
+  for(const word of text.split(' ')){
+    if(line&&(line+' '+word).length>width){lines.push(line);line=word;}else{line=line?line+' '+word:word;}
   }
   if(line){lines.push(line);}
+  return lines;
+}
+
+// Top edge of the caption box, or the page bottom margin when there is none.
+function captionTop(s: Scene,p: Project): number {
+  return s.caption?p.size[1]-40-(wrap(s.caption,36).length*38+24):p.size[1]-40;
+}
+
+// Closed caption of the spoken line: dark box just above the scene caption.
+function subtitle(s: Scene,time: number,p: Project): string {
+  const cue=p.cc===false?undefined:cueAt(s.subtitles??[],time);
+  if(!cue){return '';}
+  const lines=wrap(cue.text,32);const h=lines.length*34+18;const y=captionTop(s,p)-12-h;
+  return `<g><rect x="40" y="${y}" width="${p.size[0]-80}" height="${h}" rx="12" fill="#222" fill-opacity=".8"/>${lines.map((l,i)=>`<text x="${p.size[0]/2}" y="${y+4+34*(i+1)}" text-anchor="middle" font-size="28" font-weight="700" fill="#fff">${xml(l)}</text>`).join('')}</g>`;
+}
+
+function caption(s: Scene,p: Project): string {
+  if(!s.caption){return '';}
+  const lines=wrap(s.caption,36);
   const h=lines.length*38+24;const y=p.size[1]-40-h;
   return `<g><rect x="16" y="${y}" width="${p.size[0]-32}" height="${h}" rx="14" fill="${PAPER}" fill-opacity=".94" stroke="#d8d2bd"/>${lines.map((l,i)=>`<text x="${p.size[0]/2}" y="${y+6+38*(i+1)}" text-anchor="middle" font-size="30" font-weight="700">${xml(l)}</text>`).join('')}</g>`;
 }
@@ -170,7 +189,7 @@ export function compileTimeline(project: Project) {
       for(let x=0;x<=project.size[0];x+=40){grid+=`<path d="M ${x} 0 V ${project.size[1]}"/>`;}
       for(let y=0;y<=project.size[1];y+=40){grid+=`<path d="M 0 ${y} H ${project.size[0]}"/>`;}
     }
-    const body=`<rect width="100%" height="100%" fill="${PAPER}"/><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}${caption(current.scene,project)}`;
+    const body=`<rect width="100%" height="100%" fill="${PAPER}"/><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}${caption(current.scene,project)}${subtitle(current.scene,current.time,project)}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${project.size.join(' ')}" preserveAspectRatio="xMidYMid meet"><g font-family="Gaegu, cursive" fill="#222">${body}</g></svg>`;
   };
   return {duration:start,scenes,locate,frame};

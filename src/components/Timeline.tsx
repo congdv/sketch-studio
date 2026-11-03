@@ -1,5 +1,6 @@
 import type { PointerEvent } from 'react';
-import type { BackgroundMusic, Scene } from '../engine/types';
+import type { BackgroundMusic, Cue, Scene } from '../engine/types';
+import { moveCue } from '../engine/subtitles';
 import { elementAnimations, elementOrder } from '../engine/timeline';
 import { shapeGlyph, shapeName } from './shapeLabel';
 
@@ -25,6 +26,7 @@ interface Props {
   onScene: (index: number) => void;
   onAddScene: () => void;
   onAudio: () => void;
+  onCues: (cues: Cue[]) => void;
 }
 
 // Fraction of the element's width under the pointer, 0..1.
@@ -49,7 +51,7 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
 //   🎙 Narration   [|||||||||||||]
-export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio }: Props) {
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
   const inScene = time >= entry.offset && time <= entry.offset + dur;
@@ -88,6 +90,19 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
   for (let k = 0; k * MS_PER_SECOND <= dur; k += step) { ticks.push(k === 0 ? '0s' : String(k)); }
 
   const audio = entry.scene.audio;
+  const cues = entry.scene.subtitles ?? [];
+
+  // Drag a caption bar sideways to change when that line shows.
+  function cueDown(index: number) {
+    return (e: PointerEvent<HTMLElement>) => {
+      e.stopPropagation();
+      if (playing || e.button !== 0) { return; }
+      const lane = e.currentTarget.parentElement!;
+      const f0 = fraction(e, lane);
+      const start = cues[index].start;
+      track((ev) => onCues(moveCue(cues, index, start + (fraction(ev, lane) - f0) * dur, dur)));
+    };
+  }
 
   return <section className="timeline" aria-label="Timeline">
     <div className="tlTop">
@@ -134,6 +149,14 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
             : <div className="tlEmpty">No narration yet</div>}
         </div>
       </div>
+
+      {cues.length > 0 && <div className="tlGrid tlLane">
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">CC</span><span className="name">Captions · {cues.length} lines</span></button>
+        <div className="tlTrack" onPointerDown={scrubDown}>
+          {cues.map((c, i) => <div key={i} className="tlBar cue" title={c.text}
+            style={{ left: pct(c.start, dur), width: pct(c.end - c.start, dur) }} onPointerDown={cueDown(i)}>{c.text}</div>)}
+        </div>
+      </div>}
 
       {music && <div className={`tlGrid tlLane ${audioFocus ? 'tall' : ''}`}>
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">♪</span><span className="name">Music · {music.name}</span></button>
