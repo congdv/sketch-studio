@@ -44,12 +44,13 @@ export function Stepper({ label, value, onDec, onInc }: { label: string; value: 
 const SWATCHES = Object.keys(PALETTE).filter((name) => name !== NO_COLOR);
 
 // Round palette swatches. Writes palette names, never raw hex.
-export function Swatches({ value, onChange, allowNone = false, label }:
-  { value: string; onChange: (name: string) => void; allowNone?: boolean; label: string }) {
-  const names = allowNone ? [...SWATCHES, NO_COLOR] : SWATCHES;
+export function Swatches({ value, onChange, allowNone = false, extra = [], label }:
+  { value: string; onChange: (name: string) => void; allowNone?: boolean; extra?: string[]; label: string }) {
+  // extra: raw CSS colours offered next to the palette, e.g. white for captions.
+  const names = [...SWATCHES, ...extra, ...(allowNone ? [NO_COLOR] : [])];
   return <div className="swatches" role="radiogroup" aria-label={label}>
     {names.map((name) => <button key={name} type="button" role="radio" aria-checked={name === value} title={name}
       className={`${name === value ? 'on' : ''} ${name === NO_COLOR ? 'none' : ''}`}
-      style={name === NO_COLOR ? undefined : { background: PALETTE[name] }} onClick={() => onChange(name)} />)}
+      style={name === NO_COLOR ? undefined : { background: PALETTE[name] ?? name }} onClick={() => onChange(name)} />)}
   </div>;
 }

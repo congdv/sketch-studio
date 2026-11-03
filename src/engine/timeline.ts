@@ -7,6 +7,7 @@ import { bounds } from './geometry.ts';
 import { resolveColor } from './palette.ts';
 import { animationTiming } from './timing.ts';
 import { cueAt } from './subtitles.ts';
+import { captionSvg } from './caption.ts';
 
 const PAPER = '#f8f5ea';
 export const DEFAULT_ANIMATION: ElementAnimation = { entrance:'draw',start:0,duration:1000,motion:'none',amount:3,period:2400 };
@@ -76,15 +77,6 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
   };
 }
 
-function wrap(text: string, width: number): string[] {
-  const lines:string[]=[];let line='';
-  for(const word of text.split(' ')){
-    if(line&&(line+' '+word).length>width){lines.push(line);line=word;}else{line=line?line+' '+word:word;}
-  }
-  if(line){lines.push(line);}
-  return lines;
-}
-
 // Scenes with CC lines show the spoken line in the caption's place instead of the caption.
 function usesCc(s: Scene,p: Project): boolean {
   return p.cc!==false&&(s.subtitles?.length??0)>0;
@@ -92,14 +84,11 @@ function usesCc(s: Scene,p: Project): boolean {
 
 function subtitle(s: Scene,time: number,p: Project): string {
   const cue=cueAt(s.subtitles??[],time);
-  return cue?caption({...s,caption:cue.text},p):'';
+  return cue?captionSvg(cue.text,p.size,p.captionStyle):'';
 }
 
 function caption(s: Scene,p: Project): string {
-  if(!s.caption){return '';}
-  const lines=wrap(s.caption,36);
-  const h=lines.length*38+24;const y=p.size[1]-40-h;
-  return `<g><rect x="16" y="${y}" width="${p.size[0]-32}" height="${h}" rx="14" fill="${PAPER}" fill-opacity=".94" stroke="#d8d2bd"/>${lines.map((l,i)=>`<text x="${p.size[0]/2}" y="${y+6+38*(i+1)}" text-anchor="middle" font-size="30" font-weight="700">${xml(l)}</text>`).join('')}</g>`;
+  return s.caption?captionSvg(s.caption,p.size,p.captionStyle):'';
 }
 
 // Entrance of elements that have no explicit animation: staggered in array order.

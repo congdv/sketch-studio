@@ -34,6 +34,7 @@ import { Timeline } from './components/Timeline';
 import { LessonWizard } from './components/LessonWizard';
 import { Card } from './components/ui';
 import { componentEntrance } from './engine/preview';
+import { captionBox } from './engine/caption';
 
 const DEFAULT_PEN_WIDTH = 4;
 const PLAY_LEAD_IN_MS = 300;
@@ -314,6 +315,13 @@ export default function App({ studio }: { studio: Studio }) {
     setSceneIndex(0);
   }
 
+  // Clicking the caption on the page shows its style card in the scene panel.
+  function openCaptionStyle() {
+    selectElement(null);
+    setTool(Tool.Select);
+    window.setTimeout(() => document.getElementById('caption-style')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+
   function pickTool(next: Tool) {
     setTool(next);
     if (next !== Tool.Select) { setSelected(null); }
@@ -367,6 +375,9 @@ export default function App({ studio }: { studio: Studio }) {
   const element = selected === null ? undefined : sceneElements[selected];
   const picked = picks.key === sceneKey && selected !== null ? picks.list.filter((i) => i < sceneElements.length) : [];
   const sceneTitle = scene.title || `Scene ${sceneIndex + 1}`;
+  // Clickable caption area: the scene caption, or the first CC line when CC replaces it.
+  const captionText = project.cc !== false && scene.subtitles?.length ? scene.subtitles[0].text : scene.caption;
+  const captionHit = captionText ? captionBox(captionText, project.size, project.captionStyle) : undefined;
 
   const banner = mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
     : mode === Mode.Component ? { text: `❖ Editing ${draft?.name} · changes apply to every copy`, loud: true }
@@ -419,6 +430,7 @@ export default function App({ studio }: { studio: Studio }) {
         <StageView ratio={ratio} onReady={onReady} size={project.size}
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
           elements={sceneElements} selected={selected} picked={picked}
+          captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
@@ -450,6 +462,7 @@ export default function App({ studio }: { studio: Studio }) {
             <div className="error" role="status">{saveError}</div>
           </> : element || picked.length > 1 ? shapePanel
             : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length} ccOn={project.cc !== false}
+              captionStyle={project.captionStyle ?? {}} onCaptionStyle={(captionStyle) => updateProject({ ...project, captionStyle })}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
         </fieldset>

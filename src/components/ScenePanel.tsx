@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { Scene } from '../engine/types';
+import type { CaptionStyle, Scene } from '../engine/types';
+import { CaptionStyleCard } from './CaptionStyleCard';
 import { sceneDuration } from '../engine/timeline';
 import { ShapeList } from './ShapeList';
 import { Card, Stepper } from './ui';
@@ -14,6 +15,8 @@ interface Props {
   index: number;
   count: number;
   ccOn: boolean;
+  captionStyle: CaptionStyle;
+  onCaptionStyle: (style: CaptionStyle) => void;
   advanced: ReactNode;
   onScene: (scene: Scene) => void;
   onSelect: (index: number, additive?: boolean) => void;
@@ -21,7 +24,7 @@ interface Props {
 }
 
 // Nothing selected: scene title, caption, length, shape list.
-export function ScenePanel({ scene, index, count, ccOn, advanced, onScene, onSelect, onSound }: Props) {
+export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound }: Props) {
   const length = sceneDuration(scene);
 
   // Automatic length becomes a fixed one only when the user changes it.
@@ -51,6 +54,8 @@ export function ScenePanel({ scene, index, count, ccOn, advanced, onScene, onSel
           onChange={(e) => onScene({ ...scene, inherit: e.target.checked })} />Keep last scene's drawing</label>
       </div>
     </Card>
+
+    <CaptionStyleCard style={captionStyle} onChange={onCaptionStyle} />
 
     <Card title="In this scene">
       <ShapeList scene={scene} selected={null} onSelect={onSelect} onScene={onScene} />

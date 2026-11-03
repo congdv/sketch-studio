@@ -2,6 +2,7 @@ import { parseComponent } from '../../src/engine/components.ts';
 import { parseAnimation } from '../../src/engine/animation.ts';
 import { compileTimeline } from '../../src/engine/timeline.ts';
 import { parseCues } from '../../src/engine/subtitles.ts';
+import { parseCaptionStyle } from '../../src/engine/caption.ts';
 import type { Project, SceneElement } from '../../src/engine/types.ts';
 import { UUID } from './process.ts';
 
@@ -35,7 +36,8 @@ export function exportProject(value:unknown):Project{
     });
     return {...s,elements,...(s.subtitles===undefined?{}:{subtitles:parseCues(s.subtitles)})};
   });
-  const project={...p,scenes};
+  const captionStyle=parseCaptionStyle(p.captionStyle);
+  const project={...p,scenes,...(captionStyle?{captionStyle}:{})};
   if(compileTimeline(project).duration>180000){throw new Error('YouTube Shorts export supports up to 3 minutes');}
   return project;
 }

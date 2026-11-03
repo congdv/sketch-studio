@@ -1,7 +1,7 @@
 import rough from "roughjs";
 import type { RoughSVG } from "roughjs/bin/svg";
-import { buildElement, svgEl, textNode } from "./build";
-import { PALETTE } from "./palette";
+import { buildElement, svgEl } from "./build";
+import { captionSvg } from "./caption";
 import type { Project, Scene } from "./types";
 import { animationTiming } from './timing';
 
@@ -12,31 +12,9 @@ const GRID_STEP = 40;
 const FADE_MS = 400;
 export const DEFAULT_HOLD_MS = 1800;
 
-const CAPTION_SIZE = 30;
-const CAPTION_LINE = 38;
-const CAPTION_CHARS = 36;
-const CAPTION_BOTTOM_PAD = 40;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function wrap(str: string): string[] {
-  const lines: string[] = [];
-  let line = "";
-
-  str.split(" ").forEach((word) => {
-    if (line && (line + " " + word).length > CAPTION_CHARS) {
-      lines.push(line);
-      line = word;
-      return;
-    }
-    line = line ? line + " " + word : word;
-  });
-
-  if (line) {
-    lines.push(line);
-  }
-  return lines;
-}
 
 // Stroke-only paths are traced; fills and text fade in.
 function animateIn(node: SVGElement, drawMs: number): Promise<unknown> {
@@ -120,7 +98,9 @@ export class Stage {
     const chain = this.chainTo(project, index);
     this.drawStatic(chain.slice(0, -1));
 
-    const cap = this.captionGroup(scene.caption);
+    // CC replaces the caption in scenes that have lines; show the first one while editing.
+    const useCc = project.cc !== false && (scene.subtitles?.length ?? 0) > 0;
+    const cap = this.captionGroup(useCc ? scene.subtitles![0].text : scene.caption);
     this.caption.appendChild(cap);
 
     if (!animate) {
@@ -205,24 +185,15 @@ export class Stage {
     });
   }
 
-  // Bottom-anchored card so the caption reads over the drawing.
+  // Same caption drawing as the video frames, in the project's caption style.
   private captionGroup(str: string): SVGElement {
-    const [w, h] = this.project!.size;
-    const lines = wrap(str);
     const g = svgEl("g");
-    if (!lines.length) {
+    if (!str) {
       return g;
     }
-
-    const boxH = lines.length * CAPTION_LINE + 24;
-    const top = h - CAPTION_BOTTOM_PAD - boxH;
-    g.appendChild(svgEl("rect", {
-      x: 16, y: top, width: w - 32, height: boxH, rx: 14,
-      fill: PAPER, "fill-opacity": 0.92, stroke: "#d8d2bd",
-    }));
-    lines.forEach((l, i) => {
-      g.appendChild(textNode(w / 2, top + 6 + CAPTION_LINE * (i + 1), l, CAPTION_SIZE, PALETTE.ink, 700, "middle"));
-    });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg">${captionSvg(str, this.project!.size, this.project!.captionStyle)}</svg>`;
+    const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+    g.append(...Array.from(root.children));
     return g;
   }
 }

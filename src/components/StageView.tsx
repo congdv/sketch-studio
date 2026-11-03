@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
-import { bounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
+import { bounds, type Bounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
@@ -41,9 +41,12 @@ interface Props {
   onSelect: (index: number | null, additive?: boolean) => void;
   onMove: (index: number, element: SceneElement) => void;
   onDropComponent?: (id: string, point: Point) => void;
+  // Caption area; clicking it opens the caption style.
+  captionHit?: Bounds;
+  onCaption?: () => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
   const [unit, setUnit] = useState(1);
@@ -90,6 +93,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
       return;
     }
     const target = (e.target as SVGElement).closest('[data-index]');
+    if (!target && (e.target as SVGElement).closest('[data-caption]')) { onCaption?.(); return; }
     if (!target) { onSelect(null); return; }
     const index = Number(target.getAttribute('data-index'));
     if (e.shiftKey || e.metaKey) { onSelect(index, true); return; }
@@ -160,6 +164,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
           onPointerCancel={() => { drag.current = null; handleDrag.current = null; stroke.current = null; setLive([]); }}
           onLostPointerCapture={() => { drag.current = null; handleDrag.current = null; }}
           onDoubleClick={editPoints}>
+          {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
+            className="captionHit" role="button" aria-label="Caption style" />}
           {elements.map((el, i) => {
             const b = bounds(el);
             const padding = 6;

@@ -87,7 +87,16 @@ export interface Scene {
   elements: SceneElement[];
 }
 
+// How captions and CC lines look, for the whole project.
+export interface CaptionStyle {
+  look?: 'paper' | 'dark' | 'outline' | 'highlight';
+  size?: 'small' | 'medium' | 'large';
+  place?: 'bottom' | 'middle' | 'top';
+  color?: string;
+}
+
 export interface Project {
+  captionStyle?: CaptionStyle;
   // Show closed captions in the video (default on).
   cc?: boolean;
   music?: BackgroundMusic;
