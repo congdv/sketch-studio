@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentUses, groupComponent, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
+import { componentUses, groupComponent, partsOf, replaceParts, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
 import { bounds, moveElement } from '../src/engine/geometry.ts';
 
 const drawing = { id: 'server', name: 'Server', size: [200, 100], elements: [
@@ -93,4 +93,28 @@ test('shapesInside finds shapes drawn inside a picked shape', () => {
   const outside = { type: 'ellipse' as const, cx: 500, cy: 500, w: 20, h: 20 };
   assert.deepEqual(shapesInside([label, box, outside], 1), [0]);
   assert.deepEqual(shapesInside([label, box, outside], 2), []);
+});
+
+test('partsOf cuts picked parts out as a small drawing at the origin', () => {
+  const a = { type: 'rect' as const, x: 100, y: 50, w: 40, h: 20 };
+  const b = { type: 'ellipse' as const, cx: 200, cy: 100, w: 20, h: 20 };
+  const c = { type: 'text' as const, x: 0, y: 300, text: 'far' };
+  const cut = partsOf([a, b, c], [1, 0], 'Yukon');
+  assert.equal(cut.name, 'Yukon');
+  assert.deepEqual(cut.size, [110, 60]);
+  assert.deepEqual(cut.elements.map((e) => bounds(e).x), [0, 90]);
+});
+
+test('replaceParts swaps picked parts for a new drawing fitted into their spot', () => {
+  const a = { type: 'rect' as const, x: 100, y: 100, w: 200, h: 100 };
+  const keep = { type: 'ellipse' as const, cx: 500, cy: 500, w: 20, h: 20 };
+  const drawing = { size: [100, 100] as [number, number], elements: [
+    { type: 'rect' as const, x: 0, y: 0, w: 100, h: 100 },
+    { type: 'line' as const, x1: 0, y1: 0, x2: 100, y2: 100 },
+  ] };
+  const next = replaceParts([keep, a], [1], drawing);
+  assert.equal(next.length, 3);
+  assert.deepEqual(next[0], keep, 'other parts untouched');
+  assert.deepEqual(bounds(next[1]), { x: 150, y: 100, w: 100, h: 100 }, 'fitted and centred, proportions kept');
+  assert.equal(next[2].type, 'line');
 });

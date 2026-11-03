@@ -14,11 +14,12 @@ import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
 import { SubtitlesPanel } from './components/SubtitlesPanel';
-import type { ElementType, Project, Scene, SceneElement } from "./engine/types";
+import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./engine/types";
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { componentUses, groupComponent, parseComponent, placeComponent, shapesInside, syncComponent } from './engine/components';
+import { componentUses, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
+import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
 import { useComponentPlay } from './components/useComponentPlay';
@@ -466,6 +467,18 @@ export default function App({ studio }: { studio: Studio }) {
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
         </fieldset>
+
+        {/* Component editor: AI for just the selected parts. Outside the busy fieldset so Cancel works. */}
+        {draft && element && selected !== null && <fieldset disabled={mediaBusy} className="panelBody partsFirst">
+          <RefineParts key={(picked.length ? picked : [selected]).join(',')} count={picked.length || 1}
+            parts={partsOf(sceneElements as ShapeElement[], picked.length ? picked : [selected], draft.name)}
+            onBusy={(working) => { if (working) { componentPlay.stop(); } setGenerationBusy(working); }}
+            onResult={(drawing) => {
+              const elements = replaceParts(draft.scenes[0].elements as ShapeElement[], picked.length ? picked : [selected], drawing);
+              setSelected(null);
+              setDraft({ ...draft, scenes: [{ ...draft.scenes[0], elements }] });
+            }} />
+        </fieldset>}
 
         {penOn && <PenPanel color={penColor} width={penWidth} canUndo={canUndoStroke}
           onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}

@@ -1,5 +1,5 @@
 import type { DrawingComponent, GroupEl, Point, Project, Scene, SceneElement, ShapeElement } from './types.ts';
-import { bounds, moveElement } from './geometry.ts';
+import { bounds, moveElement, resizeElement, type Bounds } from './geometry.ts';
 import { elementAnimations } from './timeline.ts';
 import { parseAnimation } from './animation.ts';
 
@@ -168,4 +168,32 @@ export function shapesInside(elements: SceneElement[], index: number): number[] 
     const inside = b.x >= outer.x && b.y >= outer.y && b.x + b.w <= outer.x + outer.w && b.y + b.h <= outer.y + outer.h;
     return inside ? [i] : [];
   });
+}
+
+// Union box of some elements.
+function unionBox(items: SceneElement[]): Bounds {
+  const boxes = items.map(bounds);
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(1, Math.max(...boxes.map((b) => b.x + b.w)) - x), h: Math.max(1, Math.max(...boxes.map((b) => b.y + b.h)) - y) };
+}
+
+// Picked parts of a component as a small drawing at the origin, e.g. to refine with AI.
+export function partsOf(elements: ShapeElement[], indexes: number[], name: string): DrawingComponent {
+  const picked = [...new Set(indexes)].sort((a, b) => a - b).map((i) => elements[i]);
+  const box = unionBox(picked);
+  return { id: 'parts', name, size: [box.w, box.h], elements: picked.map((e) => moveElement(e, -box.x, -box.y) as ShapeElement) };
+}
+
+// Replace picked parts with a new drawing, fitted (proportions kept) and centred in their box.
+export function replaceParts(elements: ShapeElement[], indexes: number[], drawing: { size: [number, number]; elements: ShapeElement[] }): ShapeElement[] {
+  const picked = [...new Set(indexes)].sort((a, b) => a - b);
+  const box = unionBox(picked.map((i) => elements[i]));
+  const [w, h] = drawing.size;
+  const s = Math.min(box.w / w, box.h / h);
+  const to: Bounds = { x: box.x + (box.w - w * s) / 2, y: box.y + (box.h - h * s) / 2, w: w * s, h: h * s };
+  const from: Bounds = { x: 0, y: 0, w, h };
+  const fresh = drawing.elements.map((e) => resizeElement(e, from, to) as ShapeElement);
+  const rest = elements.filter((_, i) => !picked.includes(i));
+  return [...rest.slice(0, picked[0]), ...fresh, ...rest.slice(picked[0])];
 }
