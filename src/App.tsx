@@ -14,10 +14,10 @@ import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
 import type { ElementType, Project, Scene, SceneElement } from "./engine/types";
-import { loadProjects, newProject, saveProjects, loadCurrentId, saveCurrentId } from "./store/projects";
+import { newProject } from "./store/projects";
+import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
 import { componentUses, parseComponent, placeComponent, syncComponent } from './engine/components';
-import { loadComponents, saveComponents } from './store/components';
 import type { DrawingComponent, Point } from './engine/types';
 import { Mode, Tool } from './components/tool';
 import { Header } from './components/Header';
@@ -36,14 +36,16 @@ const PLAY_LEAD_IN_MS = 300;
 const END_SLACK_MS = 50;
 const MAX_CANVAS = 4000;
 
-export default function App() {
-  const [projects, setProjects] = useState<Project[]>(loadProjects);
-  const [currentId, setCurrentId] = useState(() => loadCurrentId(projects));
+export default function App({ studio }: { studio: Studio }) {
+  const [projects, setProjects] = useState<Project[]>(studio.projects);
+  const [currentId, setCurrentId] = useState(studio.currentId);
   const [sceneIndex, setSceneIndex] = useState(0);
   const [recording, setRecording] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [previewing, setPreviewing] = useState(false);
-  const [components, setComponents] = useState<DrawingComponent[]>(loadComponents);
+  const [components, setComponents] = useState<DrawingComponent[]>(studio.components);
+  const [save, setSave] = useState<{ state: SaveState; error?: string }>({ state: SaveState.Saved });
+  const [saver] = useState(() => startSaving(studio, (state, error) => setSave({ state, error })));
   const [draft, setDraft] = useState<Project | null>(null);
   const [generationBusy, setGenerationBusy] = useState(false);
   const [tool, setTool] = useState<Tool>(Tool.Select);
@@ -71,8 +73,10 @@ export default function App() {
   const mode: Mode = recording ? Mode.Record : draft ? Mode.Component : previewing || playback.active ? Mode.Play : Mode.Edit;
   const penOn = tool === Tool.Pen && (mode === Mode.Edit || mode === Mode.Component);
 
-  useEffect(() => saveProjects(projects), [projects]);
-  useEffect(() => saveCurrentId(currentId), [currentId]);
+  // Every change is written to studio-data/ on disk.
+  useEffect(() => saver.projects(projects), [saver, projects]);
+  useEffect(() => saver.components(components), [saver, components]);
+  useEffect(() => saver.current(currentId), [saver, currentId]);
 
   // Stage gets the project on change; edits redraw statically.
   const onReady = useCallback((s: Stage) => {
@@ -121,7 +125,6 @@ export default function App() {
       const c = parseComponent(drawing);
       const next = components.some((item) => item.id === c.id)
         ? components.map((item) => item.id === c.id ? c : item) : [...components, c];
-      saveComponents(next);
       setComponents(next);
       setProjects((list) => list.map((p) => syncComponent(p, c)));
       closeComponent();
@@ -331,7 +334,7 @@ export default function App() {
 
   return (
     <div className={`app ${mode}`}>
-      <Header mode={mode === Mode.Record ? Mode.Play : mode} sceneLabel={`Scene ${sceneIndex + 1} · ${sceneTitle}`}
+      <Header mode={mode === Mode.Record ? Mode.Play : mode} save={save.state} saveError={save.error} sceneLabel={`Scene ${sceneIndex + 1} · ${sceneTitle}`}
         projectMenu={<ProjectMenu projects={projects} currentId={project.id} badgeMode={badgeMode} onBadgeMode={setBadgeMode}
           onSelect={(id) => {
             playback.stop(); setPreviewing(false); setSelected(null);

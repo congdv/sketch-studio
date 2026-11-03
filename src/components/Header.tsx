@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
 import { Mode } from './tool';
+import { SaveState } from '../store/studio';
 import { Button } from './ui';
 import { Variant } from './variant';
 
 interface Props {
   mode: Mode;
+  save: SaveState;
+  saveError?: string;
   projectMenu: ReactNode;
   sceneLabel: string;
   componentName: string;
@@ -30,7 +33,8 @@ export function Header(p: Props) {
 
     {p.mode === Mode.Edit && <>
       {p.projectMenu}
-      <div className="saved" title="Saved on this computer">✓ Saved</div>
+      <div className={`saved ${p.save}`} title={p.saveError ?? 'Saved to studio-data/ on this computer'}>
+        {p.save === SaveState.Saving ? 'Saving…' : p.save === SaveState.Failed ? '⚠ Not saved' : '✓ Saved'}</div>
       <div className="spacer" />
       <div className="transport">
         <button type="button" className="roundBtn" title="Previous scene (←)" onClick={p.onPrev}>◀</button>

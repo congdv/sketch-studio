@@ -13,7 +13,3 @@ export function loadComponents(): DrawingComponent[] {
     return list;
   } catch { return []; }
 }
-
-export function saveComponents(list: DrawingComponent[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-}
