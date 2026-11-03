@@ -128,6 +128,7 @@ p { margin: 0; }
 .shapeHit:hover, .shapeHit:focus { stroke: var(--blue); stroke-dasharray: 6 5; stroke-width: 1.5; outline: none; }
 .shapeHit.selected { stroke: var(--blue); stroke-width: 3; stroke-dasharray: 10 7; }
 .areaBox { fill: rgba(47, 85, 184, .08); stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.pickBox { fill: none; stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .resizeHandle { fill: #fff; stroke: var(--blue); stroke-width: 2; }
 .resizeHandle:hover { fill: var(--blue); }
 .pointHandle { fill: #fff; stroke: var(--blue); stroke-width: 2; cursor: move; }

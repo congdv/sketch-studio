@@ -189,3 +189,24 @@ export function restyle(elements: SceneElement[], indexes: number[], patch: Styl
     };
   });
 }
+
+// Box around several elements.
+export function unionBounds(elements: SceneElement[], indexes: number[]): Bounds {
+  const boxes = indexes.map((i) => bounds(elements[i]));
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+// Scale picked elements together from box `from` to box `to`, keeping their layout.
+// Callers keep proportions when the pick holds text or components.
+export function resizeMany(elements: SceneElement[], indexes: number[], from: Bounds, to: Bounds): SceneElement[] {
+  const sx = from.w ? to.w / from.w : 1;
+  const sy = from.h ? to.h / from.h : 1;
+  return elements.map((e, i) => {
+    if (!indexes.includes(i)) { return e; }
+    const b = bounds(e);
+    const mapped = { x: to.x + (b.x - from.x) * sx, y: to.y + (b.y - from.y) * sy, w: b.w * sx, h: b.h * sy };
+    return resizeElement(e, b, mapped);
+  });
+}

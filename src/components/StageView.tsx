@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
-import { bounds, type Bounds, boxBetween, elementsInBox, Corner, dragBox, locksAspect, resizeElement, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
+import { bounds, type Bounds, boxBetween, elementsInBox, Corner, dragBox, locksAspect, resizeElement, resizeMany, unionBounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
@@ -63,6 +63,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
   const handleDrag = useRef<{ sceneKey: string; index: number; point: number; element: SceneElement } | null>(null);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
   const groupDrag = useRef<{ sceneKey: string; start: Point; items: [number, SceneElement][] } | null>(null);
+  // Several picked shapes scaled together by a corner of their shared box.
+  const groupResize = useRef<{ sceneKey: string; corner: Corner; from: Bounds; items: SceneElement[]; lock: boolean } | null>(null);
   const area = useRef<{ start: Point; additive: boolean } | null>(null);
   const [areaBox, setAreaBox] = useState<Bounds | null>(null);
   const resize = useRef<{ sceneKey: string; index: number; corner: Corner; from: Bounds; element: SceneElement } | null>(null);
@@ -99,6 +101,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
       return;
     }
     const cornerEl = (e.target as SVGElement).closest('[data-corner]');
+    if (cornerEl && picked.length > 1 && onMoveMany) {
+      groupResize.current = { sceneKey, corner: cornerEl.getAttribute('data-corner') as Corner, from: unionBounds(elements, picked),
+        items: structuredClone(elements), lock: picked.some((i) => locksAspect(elements[i])) };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     if (cornerEl && selected !== null) {
       const element = structuredClone(elements[selected]);
       resize.current = { sceneKey, index: selected, corner: cornerEl.getAttribute('data-corner') as Corner, from: bounds(element), element };
@@ -197,6 +205,13 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               setAreaBox(boxBetween(area.current.start, point(e)));
               return;
             }
+            if (groupResize.current && onMoveMany) {
+              if (groupResize.current.sceneKey !== sceneKey) { groupResize.current = null; return; }
+              const { corner, from, items, lock } = groupResize.current;
+              const scaled = resizeMany(items, picked, from, dragBox(from, corner, point(e), lock || e.shiftKey));
+              onMoveMany(picked.map((i) => [i, scaled[i]]));
+              return;
+            }
             if (resize.current) {
               if (resize.current.sceneKey !== sceneKey) { resize.current = null; return; }
               const { index, corner, from, element } = resize.current;
@@ -222,9 +237,9 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={(e) => { finishArea(point(e)); groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
-          onPointerCancel={() => { area.current = null; setAreaBox(null); groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
-          onLostPointerCapture={() => { groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; }}
+          onPointerUp={(e) => { finishArea(point(e)); groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
+          onPointerCancel={() => { area.current = null; setAreaBox(null); groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
+          onLostPointerCapture={() => { groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; }}
           onDoubleClick={editPoints}>
           {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
             className="captionHit" role="button" aria-label="Caption style" />}
@@ -246,13 +261,17 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
           {!pen && selected !== null && shapePoints(elements[selected])?.map(([x, y], i) =>
             <circle key={`handle-${i}`} data-handle={i} cx={x} cy={y} r={HANDLE_RADIUS_PX * unit} className="pointHandle" />)}
-          {!pen && selected !== null && picked.length <= 1 && elements[selected] && (() => {
-            // Corner handles to resize the selected shape.
-            const b = bounds(elements[selected]);
+          {!pen && selected !== null && elements[selected] && (picked.length <= 1 || onMoveMany) && (() => {
+            // Corner handles to resize the selected shape, or the box around all picked shapes.
+            const multi = picked.length > 1;
+            const b = multi ? unionBounds(elements, picked.filter((i) => i < elements.length)) : bounds(elements[selected]);
             const side = CORNER_PX * unit;
             const corners: [Corner, number, number][] = [[Corner.NW, b.x, b.y], [Corner.NE, b.x + b.w, b.y], [Corner.SW, b.x, b.y + b.h], [Corner.SE, b.x + b.w, b.y + b.h]];
-            return corners.map(([corner, x, y]) => <rect key={corner} data-corner={corner} x={x - side / 2} y={y - side / 2}
-              width={side} height={side} className="resizeHandle" style={{ cursor: CORNER_CURSOR[corner] }} />);
+            return <>
+              {multi && <rect className="pickBox" x={b.x} y={b.y} width={b.w} height={b.h} pointerEvents="none" />}
+              {corners.map(([corner, x, y]) => <rect key={corner} data-corner={corner} x={x - side / 2} y={y - side / 2}
+                width={side} height={side} className="resizeHandle" style={{ cursor: CORNER_CURSOR[corner] }} />)}
+            </>;
           })()}
           {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
             const mark = marks[i];

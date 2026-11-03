@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox, restyle } from '../src/engine/geometry.ts';
+import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox, restyle, resizeMany, unionBounds } from '../src/engine/geometry.ts';
 import type { SceneElement } from '../src/engine/types.ts';
 
 const shapes: SceneElement[] = [
@@ -138,4 +138,18 @@ test('restyle changes only the picked shapes, and only what applies to each', ()
   assert.deepEqual(out[2], { ...text, color: 'green' });
   assert.deepEqual(out[3], group, 'components unchanged');
   assert.deepEqual(out[4], other, 'not picked');
+});
+
+test('resizeMany scales picked shapes together, keeping their layout', () => {
+  const a = { type: 'rect' as const, x: 0, y: 0, w: 100, h: 100 };
+  const b = { type: 'text' as const, x: 100, y: 200, text: 'Hi', size: 40 };
+  const keep = { type: 'ellipse' as const, cx: 500, cy: 500, w: 10, h: 10 };
+  const list = [a, b, keep];
+  const from = unionBounds(list, [0, 1]);
+  const to = { x: from.x, y: from.y, w: from.w / 2, h: from.h / 2 };
+  const out = resizeMany(list, [0, 1], from, to);
+  assert.ok(sameBox(bounds(out[0]), { x: 0, y: 0, w: 50, h: 50 }));
+  assert.ok(out[1].type === 'text' && out[1].size === 20, 'text shrinks with the pick');
+  assert.ok(sameBox(unionBounds(out, [0, 1]), to));
+  assert.deepEqual(out[2], keep);
 });
