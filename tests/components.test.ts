@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentUses, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
+import { componentUses, groupComponent, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
 import { bounds, moveElement } from '../src/engine/geometry.ts';
 
 const drawing = { id: 'server', name: 'Server', size: [200, 100], elements: [
@@ -47,4 +47,50 @@ test('componentUses counts placed copies across projects',()=>{
   const project={id:'p',name:'P',size:[400,400] as [number,number],scenes:[scene,{caption:'',elements:[placeComponent(c,[5,5])]}]};
   assert.equal(componentUses([project,project],c.id),6);
   assert.equal(componentUses([project],'other'),0);
+});
+
+test('saving a resized component keeps each copy inside its old footprint', () => {
+  const definition = parseComponent(drawing);
+  const instance = { ...placeComponent(definition, [50, 60]), scale: 1 };
+  const project = { id: 'p', name: 'L', size: [744, 860] as [number, number], scenes: [{ caption: '', elements: [instance] }] };
+  const bigger = { ...definition, size: [400, 400] as [number, number] };
+  const el = syncComponent(project, bigger).scenes[0].elements[0];
+  if (el.type !== 'group') { throw new Error('expected group'); }
+  assert.equal(el.scale, 0.25, 'fits the old 200×100 box');
+  assert.deepEqual([el.x, el.y], [50, 60]);
+});
+
+test('groupComponent turns picked shapes into one placed component in the same spot', () => {
+  const title = { type: 'text' as const, x: 120, y: 160, text: 'PROVINCES', size: 20 };
+  const box = { type: 'rect' as const, x: 100, y: 100, w: 200, h: 150 };
+  const other = { type: 'ellipse' as const, cx: 500, cy: 500, w: 20, h: 20 };
+  const scene = { caption: '', duration: 8000, elements: [other, box, title] };
+  const { elements, component } = groupComponent(scene, [1, 2], 'Provinces', 'c-1');
+  assert.equal(elements.length, 2);
+  assert.deepEqual(elements[0], other);
+  const group = elements[1];
+  if (group.type !== 'group') { throw new Error('expected group'); }
+  assert.equal(group.componentId, 'c-1');
+  assert.deepEqual(bounds(group), bounds({ ...group }));
+  assert.deepEqual([Math.round(group.x), Math.round(group.y)], [100, 100]);
+  assert.deepEqual(component.size, [200, 150]);
+  assert.equal(component.elements.length, 2);
+  assert.ok(group.animation, 'keeps the timing of the picked shapes');
+});
+
+test('groupComponent flattens a placed component into plain parts', () => {
+  const inner = { ...placeComponent(parseComponent(drawing), [0, 0]), scale: 0.5 };
+  const label = { type: 'text' as const, x: 0, y: 120, text: 'Server', size: 20 };
+  const { component } = groupComponent({ caption: '', elements: [inner, label] }, [0, 1], 'Box', 'c-2');
+  assert.ok(component.elements.every((e) => e.type !== ('group' as string)));
+  const rect = component.elements.find((e) => e.type === 'rect');
+  assert.ok(rect && rect.type === 'rect' && rect.w === 90, 'scaled with the copy');
+});
+
+test('shapesInside finds shapes drawn inside a picked shape', () => {
+  const box = { type: 'rect' as const, x: 100, y: 100, w: 200, h: 150 };
+  const label = { type: 'text' as const, x: 120, y: 160, text: 'A', size: 20 };
+  const outside = { type: 'ellipse' as const, cx: 500, cy: 500, w: 20, h: 20 };
+  assert.deepEqual(shapesInside([label, box, outside], 1), [0]);
+  assert.deepEqual(shapesInside([label, box, outside], 2), []);
 });

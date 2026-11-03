@@ -17,7 +17,9 @@ import type { ElementType, Project, Scene, SceneElement } from "./engine/types";
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { componentUses, parseComponent, placeComponent, syncComponent } from './engine/components';
+import { componentUses, groupComponent, parseComponent, placeComponent, shapesInside, syncComponent } from './engine/components';
+import { GroupPanel } from './components/GroupPanel';
+import { PasteSvg } from './components/PasteSvg';
 import type { DrawingComponent, Point } from './engine/types';
 import { Mode, Tool } from './components/tool';
 import { Header } from './components/Header';
@@ -42,6 +44,8 @@ export default function App({ studio }: { studio: Studio }) {
   const [sceneIndex, setSceneIndex] = useState(0);
   const [recording, setRecording] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
+  // Shift/Cmd multi-selection, valid only for the scene it was made in.
+  const [picks, setPicks] = useState<{ key: string; list: number[] }>({ key: '', list: [] });
   const [previewing, setPreviewing] = useState(false);
   const [components, setComponents] = useState<DrawingComponent[]>(studio.components);
   const [save, setSave] = useState<{ state: SaveState; error?: string }>({ state: SaveState.Saved });
@@ -181,12 +185,41 @@ export default function App({ studio }: { studio: Studio }) {
     backToEdit();
   }
 
-  function selectElement(index: number | null) {
+  function selectElement(index: number | null, additive = false) {
     playback.stop();
     setPreviewing(false);
     stage.current?.show(sceneIndex, false);
-    setSelected(index);
     if (index !== null) { setTool(Tool.Select); }
+
+    // Shift/Cmd click toggles a shape in the multi-selection.
+    if (additive && index !== null) {
+      const current = new Set(picked.length ? picked : selected !== null ? [selected] : []);
+      if (current.has(index)) { current.delete(index); } else { current.add(index); }
+      const list = [...current];
+      setPicks({ key: sceneKey, list });
+      setSelected(list.length ? list[list.length - 1] : null);
+      return;
+    }
+    setPicks({ key: sceneKey, list: [] });
+    setSelected(index);
+  }
+
+  // Replace picked shapes with one new component, saved to the library.
+  function groupPicked(indexes: number[], name: string) {
+    const scene = project.scenes[sceneIndex];
+    const { elements, component } = groupComponent(scene, indexes, name, crypto.randomUUID());
+    updateScene({ ...scene, elements });
+    setComponents((list) => [...list, component]);
+    setPicks({ key: sceneKey, list: [] });
+    setSelected(Math.min(...indexes));
+    return component;
+  }
+
+  function deletePicked() {
+    const scene = project.scenes[sceneIndex];
+    updateScene({ ...scene, elements: scene.elements.filter((_, j) => !picked.includes(j)) });
+    setPicks({ key: sceneKey, list: [] });
+    setSelected(null);
   }
 
   function updateElement(index: number, element: SceneElement) {
@@ -315,6 +348,7 @@ export default function App({ studio }: { studio: Studio }) {
   const marks = elementOrder(scene);
   const animations = elementAnimations(scene);
   const element = selected === null ? undefined : sceneElements[selected];
+  const picked = picks.key === sceneKey && selected !== null ? picks.list.filter((i) => i < sceneElements.length) : [];
   const sceneTitle = scene.title || `Scene ${sceneIndex + 1}`;
 
   const banner = mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
@@ -322,13 +356,22 @@ export default function App({ studio }: { studio: Studio }) {
     : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
     : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };
 
-  const shapePanel = element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
+  const shapePanel = picked.length > 1 && !draft
+    ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
+      onClear={() => selectElement(null)} onGroup={(name) => groupPicked(picked, name)} />
+    : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
     onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
     onDeselect={() => setSelected(null)}
     onEditComponent={draft ? undefined : (id) => {
       const c = components.find((item) => item.id === id);
       if (c) { openComponent(c); }
+    }}
+    insideCount={draft ? 0 : shapesInside(sceneElements, selected).length}
+    onMakeComponent={draft ? undefined : () => {
+      const inside = shapesInside(sceneElements, selected);
+      const text = [selected, ...inside].map((i) => sceneElements[i]).find((e) => e.type === 'text');
+      openComponent(groupPicked([selected, ...inside], text?.type === 'text' ? text.text : 'Drawing'));
     }}
     onPlay={draft ? undefined : () => playScene(playback.timeline.scenes[sceneIndex].offset + Math.max(0, animations[selected].start - PLAY_LEAD_IN_MS))} />;
 
@@ -356,7 +399,7 @@ export default function App({ studio }: { studio: Studio }) {
         <div className="banner"><span className={banner.loud ? 'loud' : ''}>{banner.text}</span></div>
         <StageView ratio={ratio} onReady={onReady} size={project.size}
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
-          elements={sceneElements} selected={selected}
+          elements={sceneElements} selected={selected} picked={picked}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
@@ -367,11 +410,19 @@ export default function App({ studio }: { studio: Studio }) {
       </main>
 
       <aside className="panel">
+        {draft && !element && <div className="draftHead">
+          <div className="panelSub">Component · {draft.size.map(Math.round).join(' × ')} · {sceneElements.length} parts</div>
+          <h2 className="panelTitle">{draft.name}</h2>
+          <span className="hint">Redraw it with AI, paste a drawing, or edit parts by hand. Save puts it back in every scene that uses it.</span>
+        </div>}
         <fieldset className="panelBody" disabled={busy} hidden={!(tool === Tool.Select || (draft && tool !== Tool.Pen))}>
           {draft ? <>
             {element ? shapePanel : <>
-              <div><div className="panelSub">Component</div><h2 className="panelTitle">Parts of {draft.name}</h2></div>
-              <Card>
+              <PasteSvg name={draft.name} size={draft.size} onUse={(size, elements) => {
+                setSelected(null);
+                setDraft({ ...draft, size, scenes: [{ ...draft.scenes[0], elements }] });
+              }} />
+              <Card title="Parts">
                 <ShapeList scene={scene} selected={selected} onSelect={selectElement} onScene={updateScene} />
                 <span className="hint">Click a part to edit it. Drag rows to change the drawing order.</span>
               </Card>
@@ -391,7 +442,7 @@ export default function App({ studio }: { studio: Studio }) {
                 onChange={(componentAnimation) => setDraft({ ...draft, componentAnimation })} />
             </>}
             <div className="error" role="status">{saveError}</div>
-          </> : element ? shapePanel
+          </> : element || picked.length > 1 ? shapePanel
             : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
@@ -401,7 +452,8 @@ export default function App({ studio }: { studio: Studio }) {
           onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}
 
         {/* Stateful panels stay mounted: unmounting cancels uploads and generation. */}
-        <fieldset className="panelBody" disabled={mediaBusy} hidden={!(draft || tool === Tool.Library)}>
+        <fieldset disabled={mediaBusy} className={draft ? 'panelBody aiFirst' : 'panelBody'}
+          hidden={draft ? !!element : tool !== Tool.Library}>
           <ComponentLibrary components={components} draft={drawing} onBusy={(working) => {
             if (working) { playback.stop(); setPreviewing(false); stage.current?.show(sceneIndex, false); }
             setGenerationBusy(working);

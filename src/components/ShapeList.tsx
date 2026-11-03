@@ -8,7 +8,7 @@ const MS_PER_SECOND = 1000;
 interface Props {
   scene: Scene;
   selected: number | null;
-  onSelect: (index: number) => void;
+  onSelect: (index: number, additive?: boolean) => void;
   onScene: (scene: Scene) => void;
 }
 
@@ -50,7 +50,7 @@ export function ShapeList({ scene, selected, onSelect, onScene }: Props) {
   return <div className="shapeList" aria-label="Scene shapes" ref={listRef}>
     {rows.map(({ el, i, mark }, position) => <button key={i} type="button" draggable
       className={`shapeRow ${selected === i ? 'on' : ''} ${dragOver === position && dragFrom !== position ? 'dropTarget' : ''}`}
-      aria-pressed={selected === i} onClick={() => onSelect(i)}
+      aria-pressed={selected === i} onClick={(e) => onSelect(i, e.shiftKey || e.metaKey)}
       onDragStart={() => setDragFrom(position)}
       onDragOver={(e) => { e.preventDefault(); setDragOver(position); }}
       onDrop={(e) => { e.preventDefault(); drop(position); }}

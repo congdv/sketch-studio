@@ -20,6 +20,9 @@ interface Props {
   onDuplicate: () => void;
   onDeselect: () => void;
   onEditComponent?: (id: string) => void;
+  // Plain shapes: turn into a component (with shapes inside it) and open the editor.
+  onMakeComponent?: () => void;
+  insideCount?: number;
   onPlay?: () => void;
 }
 
@@ -33,7 +36,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onPlay }: Props) {
+export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -50,6 +53,12 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
     {element.type === 'group' && onEditComponent && <button type="button" className="linkCard" onClick={() => onEditComponent(element.componentId)}>
       <span><span className="accent">❖</span> Edit component<br />
         <span className="hint">{uses ? `Used ${uses} times · edits update every copy` : 'Edits update every copy'}</span></span>
+      <span className="arrow">→</span>
+    </button>}
+
+    {element.type !== 'group' && onMakeComponent && <button type="button" className="linkCard" onClick={onMakeComponent}>
+      <span><span className="accent">❖</span> Make component &amp; edit<br />
+        <span className="hint">{insideCount ? `Includes ${insideCount} shape${insideCount > 1 ? 's' : ''} inside it. ` : ''}Redraw it with AI or paste an SVG.</span></span>
       <span className="arrow">→</span>
     </button>}
 

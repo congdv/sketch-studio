@@ -15,7 +15,7 @@ interface Props {
   count: number;
   advanced: ReactNode;
   onScene: (scene: Scene) => void;
-  onSelect: (index: number) => void;
+  onSelect: (index: number, additive?: boolean) => void;
   onSound: () => void;
 }
 

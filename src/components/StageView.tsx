@@ -31,17 +31,19 @@ interface Props {
   sceneKey: string;
   elements: SceneElement[];
   selected: number | null;
+  // Extra shapes picked with Shift or Cmd, shown selected too.
+  picked?: number[];
   editing: boolean;
   marks: OrderMark[];
   badgeMode: BadgeMode;
   pen: PenStyle | null;
   onStroke: (points: Point[]) => void;
-  onSelect: (index: number | null) => void;
+  onSelect: (index: number | null, additive?: boolean) => void;
   onMove: (index: number, element: SceneElement) => void;
   onDropComponent?: (id: string, point: Point) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
   const [unit, setUnit] = useState(1);
@@ -90,6 +92,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     const target = (e.target as SVGElement).closest('[data-index]');
     if (!target) { onSelect(null); return; }
     const index = Number(target.getAttribute('data-index'));
+    if (e.shiftKey || e.metaKey) { onSelect(index, true); return; }
     drag.current = { sceneKey, index, start: point(e), element: structuredClone(elements[index]) };
     e.currentTarget.setPointerCapture(e.pointerId);
     onSelect(index);
@@ -162,11 +165,11 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             const padding = 6;
             return <rect key={i} data-index={i} x={b.x - padding} y={b.y - padding}
               width={b.w + padding * 2} height={b.h + padding * 2}
-              className={selected === i ? 'shapeHit selected' : 'shapeHit'}
+              className={selected === i || picked.includes(i) ? 'shapeHit selected' : 'shapeHit'}
               role="button" tabIndex={0} aria-label={`Select ${el.type} ${marks[i]?.order ?? i + 1}`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault(); e.stopPropagation(); onSelect(i);
+                  e.preventDefault(); e.stopPropagation(); onSelect(i, e.shiftKey || e.metaKey);
                 }
               }} />;
           })}

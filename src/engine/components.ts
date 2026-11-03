@@ -1,4 +1,6 @@
-import type { DrawingComponent, GroupEl, Point, Project, ShapeElement } from './types.ts';
+import type { DrawingComponent, GroupEl, Point, Project, Scene, SceneElement, ShapeElement } from './types.ts';
+import { bounds, moveElement } from './geometry.ts';
+import { elementAnimations } from './timeline.ts';
 import { parseAnimation } from './animation.ts';
 
 const MAX_ELEMENTS = 200;
@@ -78,13 +80,92 @@ export function placeComponent(c: DrawingComponent, [x, y]: Point): GroupEl {
   return { ...structuredClone(c), type: 'group', componentId: c.id, x, y, scale: 1, rotation: 0 };
 }
 
+// A copy keeps its place. If the component's canvas changed size, the copy is
+// rescaled to fit inside its old footprint.
 export function syncComponent(p: Project, c: DrawingComponent): Project {
-  return { ...p, scenes: p.scenes.map((s) => ({ ...s, elements: s.elements.map((e) =>
-    e.type === 'group' && e.componentId === c.id ? { ...e, ...structuredClone(c), ...((e.animation??c.animation)?{animation:e.animation??c.animation}:{}) } : e) })) };
+  return { ...p, scenes: p.scenes.map((s) => ({ ...s, elements: s.elements.map((e) => {
+    if (e.type !== 'group' || e.componentId !== c.id) { return e; }
+    const fit = Math.min(e.size[0] / c.size[0], e.size[1] / c.size[1]);
+    const animation = e.animation ?? c.animation;
+    return { ...e, ...structuredClone(c), scale: e.scale * fit, ...(animation ? { animation } : {}) };
+  }) })) };
 }
 
 // How many placed copies of a component exist across all projects.
 export function componentUses(projects: Project[], id: string): number {
   return projects.flatMap((p) => p.scenes).flatMap((s) => s.elements)
     .filter((e) => e.type === 'group' && e.componentId === id).length;
+}
+
+const CIRCLE_POINTS = 24;
+
+// A placed copy as plain parts in scene coordinates (components cannot nest).
+function flatten(g: GroupEl): ShapeElement[] {
+  const rad = g.rotation * Math.PI / 180;
+  const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+  const map = ([x, y]: Point): Point => [g.x + (x * cos - y * sin) * g.scale, g.y + (x * sin + y * cos) * g.scale];
+  const turned = g.rotation % 360 !== 0;
+  const width = (w?: number) => w === undefined ? {} : { width: w * g.scale };
+
+  return g.elements.map((e): ShapeElement => {
+    const { animation: _skip, ...part } = e;
+    void _skip;
+    switch (part.type) {
+      case 'text': { const [x, y] = map([part.x, part.y]); return { ...part, x, y, size: (part.size ?? 32) * g.scale }; }
+      case 'line': { const [x1, y1] = map([part.x1, part.y1]); const [x2, y2] = map([part.x2, part.y2]); return { ...part, ...width(part.width), x1, y1, x2, y2 }; }
+      case 'arrow': return { ...part, ...width(part.width), from: map(part.from), to: map(part.to) };
+      case 'polygon':
+      case 'path': return { ...part, ...width(part.width), points: part.points.map(map) };
+      case 'rect': {
+        if (!turned) { const [x, y] = map([part.x, part.y]); return { ...part, ...width(part.width), x, y, w: part.w * g.scale, h: part.h * g.scale }; }
+        const corners: Point[] = [[part.x, part.y], [part.x + part.w, part.y], [part.x + part.w, part.y + part.h], [part.x, part.y + part.h]];
+        return { type: 'polygon', stroke: part.stroke, fill: part.fill, rough: part.rough, ...width(part.width), points: corners.map(map) };
+      }
+      case 'ellipse': {
+        if (!turned) { const [cx, cy] = map([part.cx, part.cy]); return { ...part, ...width(part.width), cx, cy, w: part.w * g.scale, h: part.h * g.scale }; }
+        const ring = Array.from({ length: CIRCLE_POINTS }, (_, i) => {
+          const a = i / CIRCLE_POINTS * Math.PI * 2;
+          return [part.cx + part.w / 2 * Math.cos(a), part.cy + part.h / 2 * Math.sin(a)] as Point;
+        });
+        return { type: 'polygon', stroke: part.stroke, fill: part.fill, rough: part.rough, ...width(part.width), points: ring.map(map) };
+      }
+    }
+  });
+}
+
+// Group picked scene elements into one new component, placed where they were.
+// Its entrance spans from the first picked start to the last picked end.
+export function groupComponent(scene: Scene, indexes: number[], name: string, id: string):
+  { elements: SceneElement[]; component: DrawingComponent } {
+  const picked = [...new Set(indexes)].sort((a, b) => a - b);
+  const items = picked.map((i) => scene.elements[i]);
+  const boxes = items.map(bounds);
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  const w = Math.max(1, Math.max(...boxes.map((b) => b.x + b.w)) - x);
+  const h = Math.max(1, Math.max(...boxes.map((b) => b.y + b.h)) - y);
+
+  const parts = items.flatMap((e) => e.type === 'group' ? flatten(e) : [e])
+    .map((e) => { const { animation: _skip, ...part } = moveElement(e, -x, -y) as ShapeElement; void _skip; return part as ShapeElement; });
+  const component: DrawingComponent = { id, name, size: [w, h], elements: parts };
+
+  const anims = elementAnimations(scene);
+  const start = Math.min(...picked.map((i) => anims[i].start));
+  const end = Math.max(...picked.map((i) => anims[i].start + anims[i].duration));
+  const instance: GroupEl = { ...placeComponent(component, [x, y]), animation: { ...anims[picked[0]], entrance: 'draw', start, duration: end - start } };
+
+  const rest = scene.elements.filter((_, i) => !picked.includes(i));
+  const at = picked[0];
+  return { elements: [...rest.slice(0, at), instance, ...rest.slice(at)], component };
+}
+
+// Other elements drawn fully inside element `index`, e.g. labels in a box.
+export function shapesInside(elements: SceneElement[], index: number): number[] {
+  const outer = bounds(elements[index]);
+  return elements.flatMap((e, i) => {
+    if (i === index) { return []; }
+    const b = bounds(e);
+    const inside = b.x >= outer.x && b.y >= outer.y && b.x + b.w <= outer.x + outer.w && b.y + b.h <= outer.y + outer.h;
+    return inside ? [i] : [];
+  });
 }
