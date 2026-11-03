@@ -8,12 +8,16 @@ const MS_PER_SECOND = 1000;
 interface Props {
   scene: Scene;
   selected: number | null;
+  // Other picked rows, shown highlighted too.
+  picked?: number[];
   onSelect: (index: number, additive?: boolean) => void;
+  // Shift-click: pick every row between the last clicked one and this one.
+  onPickRange?: (indexes: number[]) => void;
   onScene: (scene: Scene) => void;
 }
 
 // Shapes in appearance order. Drag a row to change when it appears.
-export function ShapeList({ scene, selected, onSelect, onScene }: Props) {
+export function ShapeList({ scene, selected, picked = [], onSelect, onPickRange, onScene }: Props) {
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
 
@@ -33,6 +37,17 @@ export function ShapeList({ scene, selected, onSelect, onScene }: Props) {
     if (rowBox.bottom > listBox.bottom) { list.scrollTop += rowBox.bottom - listBox.bottom; }
   }, [selected]);
 
+  // Shift: range from the selected row. Cmd/Ctrl: toggle one row. Else: select one.
+  function click(index: number, position: number, shift: boolean, toggle: boolean) {
+    const anchor = rows.findIndex((r) => r.i === selected);
+    if (shift && onPickRange && anchor >= 0) {
+      const [from, to] = anchor < position ? [anchor, position] : [position, anchor];
+      onPickRange(rows.slice(from, to + 1).map((r) => r.i));
+      return;
+    }
+    onSelect(index, toggle || shift);
+  }
+
   function drop(to: number) {
     if (dragFrom !== null) { onScene({ ...scene, elements: moveInOrder(scene, dragFrom, to) }); }
     setDragFrom(null);
@@ -49,8 +64,8 @@ export function ShapeList({ scene, selected, onSelect, onScene }: Props) {
 
   return <div className="shapeList" aria-label="Scene shapes" ref={listRef}>
     {rows.map(({ el, i, mark }, position) => <button key={i} type="button" draggable
-      className={`shapeRow ${selected === i ? 'on' : ''} ${dragOver === position && dragFrom !== position ? 'dropTarget' : ''}`}
-      aria-pressed={selected === i} onClick={(e) => onSelect(i, e.shiftKey || e.metaKey)}
+      className={`shapeRow ${selected === i || picked.includes(i) ? 'on' : ''} ${dragOver === position && dragFrom !== position ? 'dropTarget' : ''}`}
+      aria-pressed={selected === i} onClick={(e) => click(i, position, e.shiftKey, e.metaKey || e.ctrlKey)}
       onDragStart={() => setDragFrom(position)}
       onDragOver={(e) => { e.preventDefault(); setDragOver(position); }}
       onDrop={(e) => { e.preventDefault(); drop(position); }}

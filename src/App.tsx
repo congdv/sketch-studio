@@ -439,6 +439,13 @@ export default function App({ studio }: { studio: Studio }) {
     : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
     : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };
 
+  // Shape list kept under the selected shape's panel, so more can be Shift/Cmd-picked.
+  const shapeList = (title: string) => <Card title={title}>
+    <ShapeList scene={scene} selected={selected} picked={picked} onSelect={selectElement}
+      onPickRange={(list) => pickArea(list, false)} onScene={updateScene} />
+    <span className="hint">Shift-click picks a range, Cmd-click adds or removes one.</span>
+  </Card>;
+
   const shapePanel = picked.length > 1
     ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
       onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
@@ -506,19 +513,20 @@ export default function App({ studio }: { studio: Studio }) {
         </div>}
         <fieldset className="panelBody" disabled={busy} hidden={!(tool === Tool.Select || (draft && tool !== Tool.Pen))}>
           {draft ? <>
-            {element ? shapePanel : <>
+            {element ? <>{shapePanel}{shapeList('Parts')}</> : <>
               <MotionCard animation={draft.componentAnimation ?? componentEntrance(drawing!)} custom={!!draft.componentAnimation}
                 element={draftCopy ?? undefined}
                 hint="How every placed copy comes in, unless a copy sets its own."
                 playLabel={componentPlay.playing ? '❚❚ Stop' : '▶ Play on canvas'} onPlay={toggleComponentPlay}
                 onChange={(componentAnimation) => setDraft({ ...draft, componentAnimation })} />
               <Card title="Parts">
-                <ShapeList scene={scene} selected={selected} onSelect={selectElement} onScene={updateScene} />
-                <span className="hint">Click a part to edit it. Drag rows to change the drawing order.</span>
+                <ShapeList scene={scene} selected={selected} picked={picked} onSelect={selectElement}
+                  onPickRange={(list) => pickArea(list, false)} onScene={updateScene} />
+                <span className="hint">Click a part to edit it. Shift-click picks a range, Cmd-click adds one. Drag rows to change the drawing order.</span>
               </Card>
             </>}
             <div className="error" role="status">{saveError}</div>
-          </> : element || picked.length > 1 ? shapePanel
+          </> : element || picked.length > 1 ? <>{shapePanel}{shapeList('In this scene')}</>
             : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length} ccOn={project.cc !== false}
               captionStyle={project.captionStyle ?? {}} onCaptionStyle={(captionStyle) => updateProject({ ...project, captionStyle })}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
