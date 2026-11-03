@@ -35,6 +35,7 @@ import { Timeline } from './components/Timeline';
 import { LessonWizard } from './components/LessonWizard';
 import { Card } from './components/ui';
 import { componentEntrance } from './engine/preview';
+import { emptyHistory, record, redo, undo, type History } from './engine/history';
 import { captionBox } from './engine/caption';
 
 const DEFAULT_PEN_WIDTH = 4;
@@ -106,7 +107,15 @@ export default function App({ studio }: { studio: Studio }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 
+  // Undo history per project, and one for the component being edited.
+  const histories = useRef(new Map<string, History<Project>>());
+  const [, setHistoryTick] = useState(0);
+  const historyKey = draft ? `component:${draft.id}` : project.id;
+  const history = histories.current.get(historyKey) ?? emptyHistory<Project>();
+
   function updateProject(next: Project) {
+    histories.current.set(historyKey, record(history, project, performance.now()));
+    setHistoryTick((n) => n + 1);
     playback.stop();
     if (componentPlay.playing) { componentPlay.stop(); }
     setPreviewing(false);
@@ -127,7 +136,23 @@ export default function App({ studio }: { studio: Studio }) {
     setDraft({ id: c.id, name: c.name, size: c.size, componentAnimation:c.animation, scenes: [{ caption: '', elements: structuredClone(c.elements) }] });
   }
 
+  // Step back or forward through the open project's (or component's) edits.
+  function stepHistory(back: boolean) {
+    const result = back ? undo(history, project) : redo(history, project);
+    if (!result) { return; }
+    histories.current.set(historyKey, result.history);
+    setHistoryTick((n) => n + 1);
+    playback.stop();
+    setPreviewing(false);
+    setSelected(null);
+    setPicks({ key: '', list: [] });
+    if (draft) { setDraft(result.value); return; }
+    setProjects((list) => list.map((p) => (p.id === result.value.id ? result.value : p)));
+    setSceneIndex((i) => Math.min(i, result.value.scenes.length - 1));
+  }
+
   function closeComponent() {
+    if (draft) { histories.current.delete(`component:${draft.id}`); }
     if (componentPlay.playing) { componentPlay.stop(); }
     playback.stop(); setPreviewing(false); setSelected(null);
     setDraft(null); setSceneIndex(returnScene.current); setTool(returnTool.current);
@@ -336,6 +361,22 @@ export default function App({ studio }: { studio: Studio }) {
       if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) { return; }
       if (busy) { return; }
 
+      // Cmd/Ctrl+Z undo, Shift+Cmd/Ctrl+Z or Ctrl+Y redo.
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+        if (mode !== Mode.Edit && mode !== Mode.Component) { return; }
+        e.preventDefault();
+        stepHistory(e.key.toLowerCase() === 'z' && !e.shiftKey);
+        return;
+      }
+
+      // Delete or Backspace removes the selected shape, or all picked ones.
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected !== null && (mode === Mode.Edit || mode === Mode.Component)) {
+        e.preventDefault();
+        if (picked.length > 1) { deletePicked(); } else { deleteElement(); }
+        return;
+      }
+
       if (e.key === "Escape") {
         if (recording) { stopRecord(); return; }
         if (mode === Mode.Play) { backToEdit(); return; }
@@ -422,6 +463,8 @@ export default function App({ studio }: { studio: Studio }) {
         onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}
         onPause={() => playback.stop()} onBackToEdit={backToEdit}
         onDiscard={closeComponent} onSave={saveComponent}
+        canUndo={history.past.length > 0} canRedo={history.future.length > 0}
+        onUndo={() => stepHistory(true)} onRedo={() => stepHistory(false)}
         componentPlaying={componentPlay.playing} onPlayComponent={toggleComponentPlay} />
 
       <ToolRail tool={tool} inComponent={!!draft} disabled={busy} onTool={pickTool} onAddShape={addElement} />

@@ -23,6 +23,10 @@ interface Props {
   onPause: () => void;
   onBackToEdit: () => void;
   onDiscard: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   componentPlaying: boolean;
   onPlayComponent: () => void;
   onSave: () => void;
@@ -37,6 +41,10 @@ export function Header(p: Props) {
       {p.projectMenu}
       <div className={`saved ${p.save}`} title={p.saveError ?? 'Saved to studio-data/ on this computer'}>
         {p.save === SaveState.Saving ? 'Saving…' : p.save === SaveState.Failed ? '⚠ Not saved' : '✓ Saved'}</div>
+      <div className="transport">
+        <button type="button" className="roundBtn" title="Undo (⌘Z)" disabled={!p.canUndo} onClick={p.onUndo}>↶</button>
+        <button type="button" className="roundBtn" title="Redo (⇧⌘Z)" disabled={!p.canRedo} onClick={p.onRedo}>↷</button>
+      </div>
       <div className="spacer" />
       <div className="transport">
         <button type="button" className="roundBtn" title="Previous scene (←)" onClick={p.onPrev}>◀</button>
@@ -59,6 +67,10 @@ export function Header(p: Props) {
     {p.mode === Mode.Component && <>
       <div className="chip">❖ Component editor</div>
       <input className="nameInput" aria-label="Component name" value={p.componentName} onChange={(e) => p.onComponentName(e.target.value)} />
+      <div className="transport">
+        <button type="button" className="roundBtn" title="Undo (⌘Z)" disabled={!p.canUndo} onClick={p.onUndo}>↶</button>
+        <button type="button" className="roundBtn" title="Redo (⇧⌘Z)" disabled={!p.canRedo} onClick={p.onRedo}>↷</button>
+      </div>
       <div className="headNote">Canvas {Math.round(p.componentSize[0])} × {Math.round(p.componentSize[1])}</div>
       <button type="button" className={`roundBtn ${p.componentPlaying ? 'filled' : ''}`} title="Play the component (Space)"
         onClick={p.onPlayComponent}>{p.componentPlaying ? '❚❚' : '▶'}</button>
