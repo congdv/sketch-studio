@@ -127,6 +127,8 @@ p { margin: 0; }
 .shapeHit { fill: transparent; stroke: transparent; cursor: move; }
 .shapeHit:hover, .shapeHit:focus { stroke: var(--blue); stroke-dasharray: 6 5; stroke-width: 1.5; outline: none; }
 .shapeHit.selected { stroke: var(--blue); stroke-width: 3; stroke-dasharray: 10 7; }
+.resizeHandle { fill: #fff; stroke: var(--blue); stroke-width: 2; }
+.resizeHandle:hover { fill: var(--blue); }
 .pointHandle { fill: #fff; stroke: var(--blue); stroke-width: 2; cursor: move; }
 .pointHandle:hover { fill: var(--blue); }
 .orderBadge { pointer-events: none; }

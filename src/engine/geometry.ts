@@ -107,3 +107,53 @@ export function nearestSegment(e: SceneElement, point: Point): { index: number; 
   }
   return best;
 }
+
+// Resize by dragging a corner of the selection box; the opposite corner stays put.
+export const Corner = { NW: 'nw', NE: 'ne', SW: 'sw', SE: 'se' } as const;
+export type Corner = typeof Corner[keyof typeof Corner];
+
+const MIN_SIDE = 4;
+
+// Components and text scale evenly; stretching would distort them.
+export function locksAspect(e: SceneElement): boolean {
+  return e.type === 'group' || e.type === 'text';
+}
+
+// New box when `corner` is dragged to `point`, optionally keeping proportions.
+export function dragBox(from: Bounds, corner: Corner, [px, py]: Point, keepRatio: boolean): Bounds {
+  const west = corner === Corner.NW || corner === Corner.SW;
+  const north = corner === Corner.NW || corner === Corner.NE;
+  const fx = west ? from.x + from.w : from.x;
+  const fy = north ? from.y + from.h : from.y;
+  let w = Math.max(MIN_SIDE, west ? fx - px : px - fx);
+  let h = Math.max(MIN_SIDE, north ? fy - py : py - fy);
+  if (keepRatio && from.w > 0 && from.h > 0) {
+    const s = Math.max(w / from.w, h / from.h);
+    w = from.w * s;
+    h = from.h * s;
+  }
+  return { x: west ? fx - w : fx, y: north ? fy - h : fy, w, h };
+}
+
+// Map an element from its box `from` into box `to`. Stroke widths stay the same.
+export function resizeElement(e: SceneElement, from: Bounds, to: Bounds): SceneElement {
+  const sx = from.w ? to.w / from.w : 1;
+  const sy = from.h ? to.h / from.h : 1;
+  const map = ([x, y]: Point): Point => [to.x + (x - from.x) * sx, to.y + (y - from.y) * sy];
+  switch (e.type) {
+    case 'rect': { const [x, y] = map([e.x, e.y]); return { ...e, x, y, w: e.w * sx, h: e.h * sy }; }
+    case 'ellipse': { const [cx, cy] = map([e.cx, e.cy]); return { ...e, cx, cy, w: e.w * sx, h: e.h * sy }; }
+    case 'line': { const [x1, y1] = map([e.x1, e.y1]); const [x2, y2] = map([e.x2, e.y2]); return { ...e, x1, y1, x2, y2 }; }
+    case 'arrow': return { ...e, from: map(e.from), to: map(e.to) };
+    case 'polygon':
+    case 'path': return { ...e, points: e.points.map(map) };
+    case 'text': {
+      const s = sx;
+      return { ...e, x: to.x + (e.x - from.x) * s, y: to.y + (e.y - from.y) * s, size: (e.size ?? 32) * s };
+    }
+    case 'group': {
+      const s = sx;
+      return { ...e, x: to.x + (e.x - from.x) * s, y: to.y + (e.y - from.y) * s, scale: e.scale * s };
+    }
+  }
+}

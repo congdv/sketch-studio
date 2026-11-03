@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment } from '../src/engine/geometry.ts';
+import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement } from '../src/engine/geometry.ts';
 import type { SceneElement } from '../src/engine/types.ts';
 
 const shapes: SceneElement[] = [
@@ -69,4 +69,50 @@ test('nearestSegment finds the closest edge and its distance', () => {
   assert.deepEqual(nearestSegment(path, [96, 50]), { index: 1, distance: 4 });
   assert.equal(nearestSegment(polygon, [40, 40])?.index, 2);
   assert.equal(nearestSegment({ type: 'rect', x: 0, y: 0, w: 5, h: 5 }, [1, 1]), null);
+});
+
+const close = (a: number, b: number) => Math.abs(a - b) < 0.001;
+const sameBox = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+  close(a.x, b.x) && close(a.y, b.y) && close(a.w, b.w) && close(a.h, b.h);
+
+test('dragBox keeps the opposite corner fixed', () => {
+  const from = { x: 100, y: 100, w: 200, h: 100 };
+  assert.deepEqual(dragBox(from, Corner.SE, [400, 300], false), { x: 100, y: 100, w: 300, h: 200 });
+  assert.deepEqual(dragBox(from, Corner.NW, [50, 80], false), { x: 50, y: 80, w: 250, h: 120 });
+  assert.deepEqual(dragBox(from, Corner.NE, [350, 50], false), { x: 100, y: 50, w: 250, h: 150 });
+});
+
+test('dragBox can keep proportions and never collapses', () => {
+  const from = { x: 0, y: 0, w: 200, h: 100 };
+  const locked = dragBox(from, Corner.SE, [400, 150], true);
+  assert.equal(locked.w / locked.h, 2);
+  const tiny = dragBox(from, Corner.SE, [-50, -50], false);
+  assert.ok(tiny.w >= 4 && tiny.h >= 4 && tiny.x === 0 && tiny.y === 0);
+});
+
+test('resizeElement maps shapes into the new box', () => {
+  const to = { x: 10, y: 20, w: 400, h: 50 };
+  const rect = { type: 'rect' as const, x: 100, y: 100, w: 200, h: 100 };
+  assert.ok(sameBox(bounds(resizeElement(rect, bounds(rect), to)), to));
+  const line = { type: 'line' as const, x1: 0, y1: 0, x2: 100, y2: 100 };
+  assert.ok(sameBox(bounds(resizeElement(line, bounds(line), to)), to));
+  const path = { type: 'path' as const, points: [[0, 0], [50, 80], [100, 20]] as [number, number][] };
+  assert.ok(sameBox(bounds(resizeElement(path, bounds(path), to)), to));
+});
+
+test('resizeElement scales text and components evenly', () => {
+  const text = { type: 'text' as const, x: 100, y: 100, text: 'Hello', size: 32 };
+  const tb = bounds(text);
+  const bigText = resizeElement(text, tb, { x: tb.x, y: tb.y, w: tb.w * 2, h: tb.h * 2 });
+  assert.ok(bigText.type === 'text' && bigText.size === 64);
+  assert.ok(sameBox(bounds(bigText), { x: tb.x, y: tb.y, w: tb.w * 2, h: tb.h * 2 }));
+  const group = { type: 'group' as const, id: 'c', componentId: 'c', name: 'C', size: [200, 100] as [number, number],
+    x: 50, y: 50, scale: 1, rotation: 0, elements: [] };
+  const gb = bounds(group);
+  const half = resizeElement(group, gb, { x: 50, y: 50, w: 100, h: 50 });
+  assert.ok(half.type === 'group' && half.scale === 0.5);
+  assert.ok(sameBox(bounds(half), { x: 50, y: 50, w: 100, h: 50 }));
+  assert.equal(locksAspect(group), true);
+  assert.equal(locksAspect(text), true);
+  assert.equal(locksAspect({ type: 'rect', x: 0, y: 0, w: 1, h: 1 }), false);
 });

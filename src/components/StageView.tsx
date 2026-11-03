@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
-import { bounds, type Bounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
+import { bounds, type Bounds, Corner, dragBox, locksAspect, resizeElement, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
@@ -9,6 +9,8 @@ import { resolveColor } from '../engine/palette';
 import { COMPONENT_DRAG } from '../engine/components';
 
 const HANDLE_RADIUS_PX = 6;
+const CORNER_PX = 10;
+const CORNER_CURSOR: Record<Corner, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
 const INSERT_DISTANCE_PX = 10;
 const BADGE_HEIGHT = 22;
 const BADGE_CHAR_WIDTH = 8;
@@ -54,6 +56,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
   const [live, setLive] = useState<Point[]>([]);
   const handleDrag = useRef<{ sceneKey: string; index: number; point: number; element: SceneElement } | null>(null);
   const drag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
+  const resize = useRef<{ sceneKey: string; index: number; corner: Corner; from: Bounds; element: SceneElement } | null>(null);
 
   useEffect(() => {
     if (svgRef.current) {
@@ -83,6 +86,13 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     if (pen) {
       stroke.current = [point(e)];
       setLive(stroke.current);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    const cornerEl = (e.target as SVGElement).closest('[data-corner]');
+    if (cornerEl && selected !== null) {
+      const element = structuredClone(elements[selected]);
+      resize.current = { sceneKey, index: selected, corner: cornerEl.getAttribute('data-corner') as Corner, from: bounds(element), element };
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
@@ -149,6 +159,13 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               setLive(stroke.current);
               return;
             }
+            if (resize.current) {
+              if (resize.current.sceneKey !== sceneKey) { resize.current = null; return; }
+              const { index, corner, from, element } = resize.current;
+              const to = dragBox(from, corner, point(e), locksAspect(element) || e.shiftKey);
+              onMove(index, resizeElement(element, from, to));
+              return;
+            }
             if (handleDrag.current) {
               if (handleDrag.current.sceneKey !== sceneKey) { handleDrag.current = null; return; }
               const { index, point: pointIndex, element } = handleDrag.current;
@@ -160,9 +177,9 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={() => { drag.current = null; handleDrag.current = null; finishStroke(); }}
-          onPointerCancel={() => { drag.current = null; handleDrag.current = null; stroke.current = null; setLive([]); }}
-          onLostPointerCapture={() => { drag.current = null; handleDrag.current = null; }}
+          onPointerUp={() => { drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
+          onPointerCancel={() => { drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
+          onLostPointerCapture={() => { drag.current = null; handleDrag.current = null; resize.current = null; }}
           onDoubleClick={editPoints}>
           {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
             className="captionHit" role="button" aria-label="Caption style" />}
@@ -183,6 +200,14 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
           {!pen && selected !== null && shapePoints(elements[selected])?.map(([x, y], i) =>
             <circle key={`handle-${i}`} data-handle={i} cx={x} cy={y} r={HANDLE_RADIUS_PX * unit} className="pointHandle" />)}
+          {!pen && selected !== null && picked.length <= 1 && elements[selected] && (() => {
+            // Corner handles to resize the selected shape.
+            const b = bounds(elements[selected]);
+            const side = CORNER_PX * unit;
+            const corners: [Corner, number, number][] = [[Corner.NW, b.x, b.y], [Corner.NE, b.x + b.w, b.y], [Corner.SW, b.x, b.y + b.h], [Corner.SE, b.x + b.w, b.y + b.h]];
+            return corners.map(([corner, x, y]) => <rect key={corner} data-corner={corner} x={x - side / 2} y={y - side / 2}
+              width={side} height={side} className="resizeHandle" style={{ cursor: CORNER_CURSOR[corner] }} />);
+          })()}
           {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
             const mark = marks[i];
             if (!mark) { return null; }
