@@ -5,7 +5,7 @@ import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
 import { strokeToPath } from "./engine/stroke";
-import { elementAnimations, elementOrder, retime } from "./engine/timeline";
+import { appearTogether, elementAnimations, elementOrder, retime } from "./engine/timeline";
 import { moveElement } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
@@ -373,9 +373,10 @@ export default function App({ studio }: { studio: Studio }) {
     : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
     : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };
 
-  const shapePanel = picked.length > 1 && !draft
+  const shapePanel = picked.length > 1
     ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
-      onClear={() => selectElement(null)} onGroup={(name) => groupPicked(picked, name)} />
+      onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
+      onTogether={() => updateScene({ ...scene, elements: appearTogether(scene, picked) })} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
     onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}

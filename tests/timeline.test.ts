@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compileTimeline, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
+import { appearTogether, compileTimeline, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const project: Project = { id:'test',name:'Test',size:[400,400],paper:'plain',scenes:[
@@ -111,4 +111,18 @@ test('component parts with long own timings still finish within the copy\'s entr
   const shown = (frame: string, word: string) => new RegExp(`<g opacity="1"><text[^>]*>${word}<`).test(frame);
   assert.ok(shown(t.frame(2500), 'TERRITORIES'), 'last part is drawn once the copy\'s entrance ends');
   assert.ok(!shown(t.frame(500), 'TERRITORIES'), 'and still comes in after the first part');
+});
+
+test('appearTogether gives picked shapes the earliest start and leaves the rest', () => {
+  const rect = { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10 };
+  const scene = { duration: 6000, caption: '', elements: [rect, timed(2500), rect, timed(4000)] };
+  const before = elementAnimations(scene);
+  const elements = appearTogether(scene, [1, 3]);
+  const after = elementAnimations({ ...scene, elements });
+  assert.equal(after[1].start, 2500);
+  assert.equal(after[3].start, 2500);
+  assert.equal(after[3].duration, before[3].duration, 'keeps its own length');
+  assert.deepEqual([after[0], after[2]], [before[0], before[2]]);
+  const marks = elementOrder({ ...scene, elements });
+  assert.equal(marks[1].order, marks[3].order, 'same badge number');
 });

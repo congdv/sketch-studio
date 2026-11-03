@@ -130,6 +130,13 @@ export function retime(s: Scene, index: number, startMs: number): SceneElement[]
   return s.elements.map((e,i)=>i===index?{...e,animation:{...a,start}}:e);
 }
 
+// Picked elements all start with the earliest of them; each keeps its entrance and length.
+export function appearTogether(s: Scene, indexes: number[]): SceneElement[] {
+  const anims=elementAnimations(s);
+  const start=Math.min(...indexes.map(i=>anims[i].start));
+  return s.elements.map((e,i)=>indexes.includes(i)?{...e,animation:{...anims[i],start}}:e);
+}
+
 export interface OrderMark { order: number; startMs: number }
 
 // Rank of each element by entrance time (1 = first). Same start time, same rank.
