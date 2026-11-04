@@ -42,7 +42,9 @@ interface Props {
   badgeMode: BadgeMode;
   pen: PenStyle | null;
   onStroke: (points: Point[]) => void;
-  onSelect: (index: number | null, additive?: boolean) => void;
+  onSelect: (index: number | null, additive?: boolean, exact?: boolean) => void;
+  // Members of an element's group (just itself when ungrouped).
+  groupOf?: (index: number) => number[];
   onMove: (index: number, element: SceneElement) => void;
   // Several picked shapes moved together.
   onMoveMany?: (changes: [number, SceneElement][]) => void;
@@ -54,7 +56,7 @@ interface Props {
   onPickArea?: (indexes: number[], additive: boolean) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany, groupOf }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
   const [unit, setUnit] = useState(1);
@@ -129,15 +131,23 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     }
     const index = Number(target.getAttribute('data-index'));
     if (e.shiftKey || e.metaKey) { onSelect(index, true); return; }
+    // Pressing a grouped part (without Alt) selects and drags its whole group.
+    const members = e.altKey ? [index] : groupOf?.(index) ?? [index];
+    if (onMoveMany && members.length > 1 && !picked.includes(index)) {
+      onSelect(index);
+      groupDrag.current = { sceneKey, start: point(e), items: members.map((i) => [i, structuredClone(elements[i])]) };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     // Pressing a picked shape drags the whole pick and keeps it picked.
-    if (onMoveMany && picked.length > 1 && picked.includes(index)) {
+    if (!e.altKey && onMoveMany && picked.length > 1 && picked.includes(index)) {
       groupDrag.current = { sceneKey, start: point(e), items: picked.map((i) => [i, structuredClone(elements[i])]) };
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
     drag.current = { sceneKey, index, start: point(e), element: structuredClone(elements[index]) };
     e.currentTarget.setPointerCapture(e.pointerId);
-    onSelect(index);
+    onSelect(index, false, e.altKey);
   }
 
   // Double-click a handle to remove its point, or a line to add a point there.

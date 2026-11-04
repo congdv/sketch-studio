@@ -236,6 +236,8 @@ details[open] > summary { margin-bottom: 10px; }
 .shapeRow.on .num { background: #fff; color: var(--blue); }
 .shapeRow .glyph { width: 14px; text-align: center; opacity: .6; flex: none; }
 .shapeRow .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shapeRow .groupTag { font-size: 10px; padding: 2px 6px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); white-space: nowrap; }
+.shapeRow.on .groupTag { background: #fff; }
 .shapeRow .at { font-size: 12px; opacity: .6; }
 
 /* Motion preview */

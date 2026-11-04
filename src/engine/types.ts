@@ -29,6 +29,8 @@ export interface BackgroundMusic extends SceneAudio {
 
 interface Style {
   animation?: ElementAnimation;
+  // Parts with the same group name are selected and edited together.
+  group?: string;
   stroke?: string;
   fill?: string;
   width?: number;
@@ -43,6 +45,7 @@ export type PathEl = Style & { type: "path"; points: Point[] };
 export type ArrowEl = Style & { type: "arrow"; from: Point; to: Point };
 export type TextEl = {
   animation?: ElementAnimation;
+  group?: string;
   type: "text";
   x: number;
   y: number;

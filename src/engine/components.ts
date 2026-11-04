@@ -33,16 +33,18 @@ function point(value: unknown): Point {
 function shape(value: unknown): ShapeElement {
   const e = record(value);
   const animation=parseAnimation(e.animation);
+  const group = e.group === undefined ? {} : { group: text(e.group, 'Group') };
   const n = (key: string) => number(e[key], key);
   const positive = (key: string) => number(e[key], key, 0.1, MAX_DIMENSION);
   if (e.type === 'text') {
-    return { ...(animation?{animation}:{}),type: 'text', x: n('x'), y: n('y'), text: text(e.text, 'Text'),
+    return { ...(animation?{animation}:{}),...group,type: 'text', x: n('x'), y: n('y'), text: text(e.text, 'Text'),
       size: e.size === undefined ? 32 : positive('size'),
       weight: e.weight === undefined ? 400 : number(e.weight, 'weight', 100, 900),
       color: e.color === undefined ? 'ink' : text(e.color, 'Color') };
   }
   const style = {
     ...(animation?{animation}:{}),
+    ...group,
     ...(e.stroke !== undefined ? { stroke: text(e.stroke, 'Stroke') } : {}),
     ...(e.fill !== undefined ? { fill: text(e.fill, 'Fill') } : {}),
     ...(e.width !== undefined ? { width: number(e.width, 'Stroke width', 0, 100) } : {}),

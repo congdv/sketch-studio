@@ -25,12 +25,16 @@ interface Props {
   starts: number[];
   onTogether: (startMs?: number) => void;
   onStyle: (patch: StylePatch) => void;
+  // Component editor: tag picked parts as one group, or split the group they share.
+  sharedGroup?: string;
+  onSimpleGroup?: () => void;
+  onUngroup?: (name: string) => void;
   onDelete: () => void;
   onClear: () => void;
 }
 
 // Several shapes picked with Shift or Cmd: group them into one component.
-export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, onDelete, onClear }: Props) {
+export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sharedGroup, onSimpleGroup, onUngroup, onDelete, onClear }: Props) {
   const firstText = elements.find((e) => e.type === 'text');
   const [name, setName] = useState(firstText?.type === 'text' ? firstText.text : 'Group');
   const together = starts.every((t) => t === starts[0]);
@@ -69,6 +73,13 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, onD
     <Card>
       {elements.map((e, i) => <div key={i} className="shapeRow"><span className="glyph">{shapeGlyph(e.type)}</span><span className="name">{shapeName(e)}</span></div>)}
     </Card>
+
+    {onSimpleGroup && <Card title="Group">
+      {sharedGroup && onUngroup
+        ? <Button variant={Variant.Ghost} className="wide" onClick={() => onUngroup(sharedGroup)}>Ungroup {sharedGroup}</Button>
+        : <Button variant={Variant.Primary} className="wide" onClick={onSimpleGroup}>▣ Group these parts</Button>}
+      <span className="hint">A grouped part picks its whole group when clicked, so it moves, scales and restyles as one. Alt-click picks just one part.</span>
+    </Card>}
 
     <Card title="Appear together">
       <div className="grid2">

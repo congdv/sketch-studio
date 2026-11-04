@@ -22,6 +22,7 @@ import { componentUses, groupComponent, parseComponent, partsOf, placeComponent,
 import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
+import { groupMembers, groupName, groupParts, ungroupParts } from './engine/groups';
 import { useComponentPlay } from './components/useComponentPlay';
 import type { DrawingComponent, Point } from './engine/types';
 import { Mode, Tool } from './components/tool';
@@ -228,7 +229,7 @@ export default function App({ studio }: { studio: Studio }) {
     backToEdit();
   }
 
-  function selectElement(index: number | null, additive = false) {
+  function selectElement(index: number | null, additive = false, exact = false) {
     playback.stop();
     setPreviewing(false);
     stage.current?.show(sceneIndex, false);
@@ -243,7 +244,9 @@ export default function App({ studio }: { studio: Studio }) {
       setSelected(list.length ? list[list.length - 1] : null);
       return;
     }
-    setPicks({ key: sceneKey, list: [] });
+    // A grouped part picks its whole group, unless Alt asked for just this part.
+    const members = index === null || exact ? [] : groupMembers(sceneElements, index);
+    setPicks({ key: sceneKey, list: members.length > 1 ? members : [] });
     setSelected(index);
   }
 
@@ -452,12 +455,19 @@ export default function App({ studio }: { studio: Studio }) {
     <span className="hint">Shift-click picks a range, Cmd-click adds or removes one.</span>
   </Card>;
 
+  // Group name every picked part shares, if any (offers Ungroup).
+  const pickedGroups = new Set(picked.map((i) => groupName(sceneElements[i])));
+  const sharedGroupName = pickedGroups.size === 1 ? [...pickedGroups][0] : undefined;
+
   const shapePanel = picked.length > 1
     ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
       onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
       starts={picked.map((i) => animations[i].start)}
       onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })}
-      onStyle={(patch) => updateScene({ ...scene, elements: restyle(scene.elements, picked, patch) })} />
+      onStyle={(patch) => updateScene({ ...scene, elements: restyle(scene.elements, picked, patch) })}
+      sharedGroup={draft ? sharedGroupName : undefined}
+      onSimpleGroup={draft ? () => updateScene({ ...scene, elements: groupParts(scene.elements, picked) }) : undefined}
+      onUngroup={draft ? (name) => updateScene({ ...scene, elements: ungroupParts(scene.elements, name) }) : undefined} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
     onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
@@ -504,6 +514,7 @@ export default function App({ studio }: { studio: Studio }) {
           sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
           elements={sceneElements} selected={selected} picked={picked}
           captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle} onPickArea={pickArea} onMoveMany={moveMany}
+          groupOf={(i) => groupMembers(sceneElements, i)}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
           onDropComponent={draft ? undefined : (id, point) => {
