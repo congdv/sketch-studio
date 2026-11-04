@@ -7,6 +7,10 @@ export interface ElementAnimation {
   motion: 'none' | 'sway' | 'pulse' | 'spin';
   amount: number;
   period: number;
+  // Optional way out: starts at exitStart (scene time, ms) and takes exitDuration.
+  exit?: 'none' | 'fade' | 'shrink' | 'slide';
+  exitStart?: number;
+  exitDuration?: number;
 }
 
 export interface SceneAudio {

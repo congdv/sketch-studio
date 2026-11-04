@@ -14,12 +14,16 @@ const MIN_ENTRANCE_MS = 1000;
 export function previewTimeline(element: SceneElement, animation: ElementAnimation) {
   const box = bounds(element);
   const moved = moveElement(element, PADDING - box.x, PADDING - box.y);
-  const duration = animation.duration + (animation.motion === 'none' ? 0 : animation.period) + HOLD_MS;
+  // Exit times are scene times too, so shift them with the start.
+  const leaving = animation.exit && animation.exit !== 'none' && animation.exitStart !== undefined;
+  const exitStart = leaving ? animation.exitStart! - animation.start : undefined;
+  const duration = leaving ? exitStart! + (animation.exitDuration ?? 0) + HOLD_MS
+    : animation.duration + (animation.motion === 'none' ? 0 : animation.period) + HOLD_MS;
 
   const project: Project = {
     id: 'preview', name: 'preview', paper: 'plain',
     size: [Math.max(MIN_SIDE, box.w + PADDING * 2), Math.max(MIN_SIDE, box.h + PADDING * 2)],
-    scenes: [{ duration, caption: '', elements: [{ ...moved, animation: { ...animation, start: 0 } } as SceneElement] }],
+    scenes: [{ duration, caption: '', elements: [{ ...moved, animation: { ...animation, start: 0, ...(leaving ? { exitStart } : {}) } } as SceneElement] }],
   };
   return { timeline: compileTimeline(project), duration };
 }

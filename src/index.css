@@ -297,6 +297,8 @@ details[open] > summary { margin-bottom: 10px; }
 .tlLane.on .tlBar, .tlLane.live .tlBar { background: var(--blue); color: #fff; box-shadow: var(--glow-blue); }
 .tlLane.done .tlBar { background: var(--green); color: #fff; }
 .tlTail { background: #efebdd; color: var(--blue); }
+.tlExit { position: absolute; top: 5px; bottom: 5px; min-width: 10px; border-radius: 8px; padding: 0 6px; font-size: 11px; display: flex; align-items: center;
+          overflow: hidden; white-space: nowrap; background: repeating-linear-gradient(135deg, var(--desk) 0 5px, transparent 5px 10px); color: var(--muted); border: 1.5px dashed var(--line); }
 .tlLane.on .tlTail { background: var(--blue-soft); }
 .tlBar.audio { background: var(--blue-soft); color: var(--blue); cursor: pointer; }
 .tlBar.audio.loud { background: var(--blue); color: #fff; box-shadow: var(--glow-blue); }

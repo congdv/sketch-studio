@@ -5,7 +5,7 @@ import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
 import { strokeToPath } from "./engine/stroke";
-import { appearTogether, elementAnimations, elementOrder, retime } from "./engine/timeline";
+import { appearTogether, elementAnimations, elementOrder, retime, sceneDuration } from "./engine/timeline";
 import { moveElement, restyle } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
@@ -467,6 +467,7 @@ export default function App({ studio }: { studio: Studio }) {
       if (c) { openComponent(c); }
     }}
     insideCount={draft ? 0 : shapesInside(sceneElements, selected).length}
+    sceneMs={draft ? undefined : sceneDuration(scene)}
     onMakeComponent={draft ? undefined : () => {
       const inside = shapesInside(sceneElements, selected);
       const text = [selected, ...inside].map((i) => sceneElements[i]).find((e) => e.type === 'text');

@@ -152,12 +152,16 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
         const end = a.start + a.duration;
         const state = playing ? end <= t ? 'done' : a.start <= t ? 'live' : '' : selected === i ? 'on' : '';
         const looping = a.motion !== 'none';
+        // Exit: a block where it leaves; the loop tail stops there.
+        const exiting = a.exit && a.exit !== 'none' && a.exitStart !== undefined;
+        const gone = exiting ? Math.min(dur, a.exitStart!) : dur;
         return <div key={i} className={`tlGrid tlLane ${state}`}>
           <button type="button" className="tlLabel" onClick={() => onSelect(i)}>
             <span className="num">{order}</span><span className="glyph">{shapeGlyph(el.type)}</span><span className="name">{shapeName(el)}</span>
           </button>
           <div className="tlTrack" onPointerDown={scrubDown}>
-            {looping && <div className="tlTail" style={{ left: pct(end, dur), width: pct(dur - end, dur) }}>∿ {a.motion}</div>}
+            {looping && <div className="tlTail" style={{ left: pct(end, dur), width: pct(Math.max(0, gone - end), dur) }}>∿ {a.motion}</div>}
+            {exiting && <div className="tlExit" title={`${a.exit} out`} style={{ left: pct(a.exitStart!, dur), width: pct(Math.min(a.exitDuration ?? 0, dur - a.exitStart!), dur) }}>{a.exit}</div>}
             <div className="tlBar" style={{ left: pct(a.start, dur), width: pct(a.duration, dur) }} onPointerDown={barDown(i, a.start)}>
               {a.duration / dur > LABEL_MIN_FRACTION ? `${a.entrance} ${secs(a.duration)}s` : ''}
             </div>

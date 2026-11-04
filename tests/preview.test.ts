@@ -39,3 +39,10 @@ test('componentPreview plays the whole component on its own canvas', () => {
   const quick = componentPreview(c, { ...anim(0), duration: 1000 });
   assert.ok(quick.duration < duration, 'its own motion setting wins');
 });
+
+test('preview plays the exit too, shifted like the entrance', () => {
+  const leaving = anim({ exit: 'fade', exitStart: 7000, exitDuration: 1000 });
+  const { timeline, duration } = previewTimeline(shape, leaving);
+  assert.ok(duration >= 3000, 'covers 2s on screen plus the 1s exit');
+  assert.ok(timeline.frame(2500).includes('opacity="0.5"'));
+});

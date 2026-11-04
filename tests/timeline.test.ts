@@ -134,3 +134,29 @@ test('appearTogether can use a chosen start, kept inside the scene', () => {
   assert.deepEqual(at(9000), [5700, 5700], 'each ends by the scene end');
   assert.deepEqual(at(-100), [0, 0]);
 });
+
+test('exit fades, shrinks or slides a shape away after it has come in', () => {
+  const base = { entrance: 'fade' as const, start: 0, duration: 500, motion: 'none' as const, amount: 3, period: 2000 };
+  const fade = { ...base, exit: 'fade' as const, exitStart: 2000, exitDuration: 1000 };
+  assert.equal(motionAt(fade, 1500).leave, 0);
+  assert.equal(motionAt(fade, 2500).leave, 0.5);
+  assert.equal(motionAt(fade, 4000).leave, 1);
+  assert.equal(motionAt(base, 9000).leave, 0, 'no exit: stays');
+  const rect = (a: object) => ({ type: 'rect' as const, x: 20, y: 20, w: 100, h: 100, stroke: 'blue', fill: 'none', animation: a });
+  const frames = compileTimeline({ id: 'x', name: 'x', size: [400, 400], paper: 'plain',
+    scenes: [{ duration: 4000, caption: '', elements: [rect(fade)] }] });
+  assert.ok(frames.frame(1000).includes('<g opacity="1"'));
+  assert.ok(frames.frame(2500).includes('<g opacity="0.5"'));
+  assert.ok(frames.frame(3500).includes('<g opacity="0"'));
+  const shrink = compileTimeline({ id: 'x', name: 'x', size: [400, 400], paper: 'plain',
+    scenes: [{ duration: 4000, caption: '', elements: [rect({ ...base, exit: 'shrink', exitStart: 2000, exitDuration: 1000 })] }] });
+  assert.ok(shrink.frame(2500).includes('scale(0.5)'));
+});
+
+test('animations with an exit pass validation, bad exits do not', async () => {
+  const { parseAnimation } = await import('../src/engine/animation.ts');
+  const base = { entrance: 'fade', start: 0, duration: 500, motion: 'none', amount: 3, period: 2000 };
+  assert.equal(parseAnimation({ ...base, exit: 'fade', exitStart: 2000, exitDuration: 500 })?.exit, 'fade');
+  assert.throws(() => parseAnimation({ ...base, exit: 'explode', exitStart: 2000, exitDuration: 500 }));
+  assert.throws(() => parseAnimation({ ...base, exit: 'fade', exitStart: -1, exitDuration: 500 }));
+});

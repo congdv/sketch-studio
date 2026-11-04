@@ -25,7 +25,9 @@ export function sceneDuration(s: Scene): number {
 export function motionAt(a: ElementAnimation, time: number) {
   const progress=a.entrance==='none' ? (time>=a.start?1:0) : clamp((time-a.start)/a.duration);
   const phase=Math.max(0,time-a.start-a.duration)/a.period*Math.PI*2;
-  return { progress, rotation:a.motion==='sway'?Math.sin(phase)*a.amount:a.motion==='spin'?phase/(Math.PI*2)*360:0,
+  // leave: 0 while shown, rising to 1 as the exit plays out.
+  const leave=a.exit&&a.exit!=='none'?clamp((time-(a.exitStart??Infinity))/Math.max(1,a.exitDuration??1)):0;
+  return { progress, leave, rotation:a.motion==='sway'?Math.sin(phase)*a.amount:a.motion==='spin'?phase/(Math.PI*2)*360:0,
     scale:a.motion==='pulse'?1+Math.sin(phase)*a.amount/100:1 };
 }
 
@@ -67,11 +69,14 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
   } else {paint=shapePainter(e,seed);}
   const b=bounds(e);const cx=b.x+b.w/2;const cy=b.y+b.h/2;
   return time=>{
-    const {progress:p,rotation,scale}=motionAt(animation,time);
+    const {progress:p,leave,rotation,scale}=motionAt(animation,time);
     let transform=`translate(${cx} ${cy}) rotate(${rotation}) scale(${scale}) translate(${-cx} ${-cy})`;
     if(animation.entrance==='grow'){transform+=` translate(${cx} ${b.y+b.h}) scale(${Math.max(0.001,p)}) translate(${-cx} ${-b.y-b.h})`;}
     if(animation.entrance==='slide'){transform+=` translate(0 ${(1-p)*60})`;}
-    const opacity=animation.entrance==='fade'||animation.entrance==='slide'?p:p===0?0:1;
+    if(animation.exit==='shrink'){transform+=` translate(${cx} ${cy}) scale(${Math.max(0.001,1-leave)}) translate(${-cx} ${-cy})`;}
+    if(animation.exit==='slide'){transform+=` translate(0 ${leave*60})`;}
+    const shown=animation.entrance==='fade'||animation.entrance==='slide'?p:p===0?0:1;
+    const opacity=animation.exit==='fade'||animation.exit==='slide'?shown*(1-leave):animation.exit==='shrink'&&leave>=1?0:shown;
     const draw=animation.entrance==='draw'?p:1;
     return `<g opacity="${opacity}" transform="${transform}">${paint(draw,time)}</g>`;
   };

@@ -23,6 +23,7 @@ interface Props {
   // Plain shapes: turn into a component (with shapes inside it) and open the editor.
   onMakeComponent?: () => void;
   insideCount?: number;
+  sceneMs?: number;
   onPlay?: () => void;
 }
 
@@ -36,7 +37,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay }: Props) {
+export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -100,7 +101,7 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
       {POINT_TYPES.has(element.type) && <span className="hint">Drag a point to reshape. Double-click the line to add a point, a point to remove it.</span>}
     </Card>
 
-    <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay}
+    <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay} sceneMs={sceneMs}
       onChange={(next) => onChange({ ...element, animation: next })} />
 
     <div className="btnRow">
