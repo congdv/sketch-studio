@@ -32,6 +32,8 @@ interface Props {
   narration?: boolean;
   onAudio: () => void;
   onCues: (cues: Cue[]) => void;
+  // Trim the scene to its content.
+  onFit?: () => void;
   // Selected CC line (shows end handles) and how to select one. Missing: lines are a guide only.
   selectedCue?: number | null;
   onCueSelect?: (index: number) => void;
@@ -60,7 +62,7 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 //   CC Captions    [line][line][line]
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
-export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect }: Props) {
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect, onFit }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
   const inScene = time >= entry.offset && time <= entry.offset + dur;
@@ -139,7 +141,8 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
     </div>
 
     <div className="tlGrid tlHead">
-      <div>Scene {sceneIndex + 1} · {secs(dur)}s · drag bars to retime</div>
+      <div>Scene {sceneIndex + 1} · {secs(dur)}s{onFit && !playing && <button type="button" className="tlFit"
+        title="Trim to 0.5s after the last shape, CC line or voice clip" onClick={onFit}>⇤ fit</button>} · drag bars to retime</div>
       <div className="tlRuler" onPointerDown={scrubDown}>{ticks.map((k) => <span key={k}>{k}</span>)}</div>
     </div>
 

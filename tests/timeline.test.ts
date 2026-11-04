@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendTimed, appearTogether, compileTimeline, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
+import { appendTimed, appearTogether, compileTimeline, fitScene, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const project: Project = { id:'test',name:'Test',size:[400,400],paper:'plain',scenes:[
@@ -193,4 +193,14 @@ test('appendTimed keeps a component\'s own entrance style', () => {
   const added = appendTimed({ duration: 8000, caption: '', elements: [timed(1000)] }, group);
   const a = elementAnimations(added)[1];
   assert.deepEqual([a.entrance, a.start, a.duration, a.motion], ['grow', 1300, 800, 'sway']);
+});
+
+test('fitScene trims the scene to when its last shape, CC line or voice finishes, plus a pause', () => {
+  const scene = { duration: 9000, caption: '', elements: [timed(1000), timed(4300)], subtitles: [{ start: 0, end: 4900, text: 'x' }] };
+  assert.equal(fitScene(scene).duration, 5400, 'CC ends at 4.9s, then 0.5s');
+  const leaving = { ...scene, subtitles: [], elements: [{ ...timed(1000), animation: { ...timed(1000).animation, exit: 'fade' as const, exitStart: 5000, exitDuration: 600 } }] };
+  assert.equal(fitScene(leaving).duration, 6100, 'waits for the exit');
+  const voiced = { ...scene, audio: { id: 'a', duration: 7230, name: 'v', source: 'upload' as const, volume: 1 } };
+  assert.equal(fitScene(voiced).duration, 7800, 'never cuts the voice, rounded up');
+  assert.equal(fitScene({ duration: 9000, caption: '', elements: [] }).duration, 1000, 'empty scenes keep a minimum');
 });

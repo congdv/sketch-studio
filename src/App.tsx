@@ -5,7 +5,7 @@ import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
 import { strokeToPath } from "./engine/stroke";
-import { appendTimed, appearTogether, elementAnimations, elementOrder, retime, sceneDuration } from "./engine/timeline";
+import { appendTimed, appearTogether, elementAnimations, elementOrder, fitScene, retime, sceneDuration } from "./engine/timeline";
 import { moveElement, restyle } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
@@ -664,6 +664,7 @@ export default function App({ studio }: { studio: Studio }) {
         onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
         onRetime={retimeElement} onScene={goScene} onAddScene={draft ? undefined : addScene} onAudio={() => { if (!draft) { pickTool(Tool.Sound); } }} narration={!draft}
         onCues={(subtitles) => updateScene({ ...scene, subtitles })}
+        onFit={draft ? undefined : () => updateScene(fitScene(scene))}
         selectedCue={selectedCue} onCueSelect={draft ? undefined : (index) => {
           selectElement(null); setTool(Tool.Select); setCuePick({ key: sceneKey, index });
         }} />

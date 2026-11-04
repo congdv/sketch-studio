@@ -144,6 +144,18 @@ export function appendTimed(s: Scene, element: SceneElement): Scene {
   return {...s,elements:[...s.elements,{...element,animation:{...base,start}}]};
 }
 
+const FIT_PAUSE_MS=500;
+const FIT_STEP_MS=100;
+const MIN_SCENE_MS=1000;
+
+// Scene length that ends a short pause after the last shape (entrance or exit),
+// CC line or voice clip finishes.
+export function fitScene(s: Scene): Scene {
+  const shapes=elementAnimations(s).map(a=>a.exit&&a.exit!=='none'&&a.exitStart!==undefined?a.exitStart+(a.exitDuration??0):a.start+a.duration);
+  const end=Math.max(0,...shapes,...(s.subtitles??[]).map(c=>c.end),s.audio?.duration??0);
+  return {...s,duration:Math.max(MIN_SCENE_MS,Math.ceil((end+FIT_PAUSE_MS)/FIT_STEP_MS)*FIT_STEP_MS)};
+}
+
 export interface OrderMark { order: number; startMs: number }
 
 // Rank of each element by entrance time (1 = first). Same start time, same rank.

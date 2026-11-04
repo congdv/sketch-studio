@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CaptionStyle, Scene } from '../engine/types';
 import { CaptionStyleCard } from './CaptionStyleCard';
-import { sceneDuration } from '../engine/timeline';
+import { fitScene, sceneDuration } from '../engine/timeline';
 import { ShapeList } from './ShapeList';
 import { Card, Stepper } from './ui';
 
@@ -53,6 +53,8 @@ export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionS
         <label className="check"><input type="checkbox" checked={scene.inherit ?? false}
           onChange={(e) => onScene({ ...scene, inherit: e.target.checked })} />Keep last scene's drawing</label>
       </div>
+      <button type="button" className="btn btn-text" title="Ends 0.5s after the last shape, CC line or voice clip"
+        onClick={() => onScene(fitScene(scene))}>⇤ Fit length to content</button>
     </Card>
 
     <CaptionStyleCard style={captionStyle} onChange={onCaptionStyle} />
