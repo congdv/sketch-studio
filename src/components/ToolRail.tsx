@@ -15,7 +15,7 @@ const SCENE_TOOLS: { tool: Tool; glyph: string; label: string; key?: string }[] 
   { tool: Tool.Sound, glyph: '♪', label: 'Sound' },
   { tool: Tool.Export, glyph: '⤓', label: 'Export' },
 ];
-const COMPONENT_TOOLS = new Set<Tool>([Tool.Select, Tool.Pen]);
+const COMPONENT_TOOLS = new Set<Tool>([Tool.Select, Tool.Pen, Tool.Library]);
 
 interface Props {
   tool: Tool;

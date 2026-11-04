@@ -22,7 +22,8 @@ import { componentUses, groupComponent, parseComponent, partsOf, placeComponent,
 import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
-import { groupMembers, groupName, groupParts, ungroupParts } from './engine/groups';
+import { groupMembers, groupName, groupParts, insertParts, ungroupParts } from './engine/groups';
+import { LibraryPicker } from './components/LibraryPicker';
 import { useComponentPlay } from './components/useComponentPlay';
 import type { Cue, DrawingComponent, Point } from './engine/types';
 import { shiftCues } from './engine/subtitles';
@@ -183,6 +184,16 @@ export default function App({ studio }: { studio: Studio }) {
     updateScene(appendTimed(scene, instance));
     setSelected(scene.elements.length);
     setTool(Tool.Select);
+  }
+
+  // Component editor: copy a library component's parts in as one picked group.
+  function insertIntoDraft(c: DrawingComponent, point: Point | null = null) {
+    if (!draft) { return; }
+    const { elements, indexes } = insertParts(draft.scenes[0].elements as ShapeElement[], c, point, draft.size);
+    updateProject({ ...draft, scenes: [{ ...draft.scenes[0], elements }] });
+    setTool(Tool.Select);
+    setPicks({ key: sceneKey, list: indexes });
+    setSelected(indexes[indexes.length - 1]);
   }
 
   // Switch scene without playing; show it fully drawn for editing.
@@ -528,9 +539,11 @@ export default function App({ studio }: { studio: Studio }) {
           groupOf={(i) => groupMembers(sceneElements, i)}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
-          onDropComponent={draft ? undefined : (id, point) => {
+          onDropComponent={(id, point) => {
             const c = components.find((item) => item.id === id);
-            if (c) { addComponent(c, point); }
+            if (!c) { return; }
+            if (draft) { insertIntoDraft(c, point); return; }
+            addComponent(c, point);
           }} />
         {recording && <div className="recordHint">Space pause · Esc to leave record mode</div>}
       </main>
@@ -541,7 +554,7 @@ export default function App({ studio }: { studio: Studio }) {
           <h2 className="panelTitle">{draft.name}</h2>
           <span className="hint">Redraw it with AI, paste a drawing, or edit parts by hand. Save puts it back in every scene that uses it.</span>
         </div>}
-        <fieldset className="panelBody" disabled={busy} hidden={!(tool === Tool.Select || (draft && tool !== Tool.Pen))}>
+        <fieldset className="panelBody" disabled={busy} hidden={!(tool === Tool.Select || (draft && tool !== Tool.Pen && tool !== Tool.Library))}>
           {draft ? <>
             {element ? <>{shapePanel}{shapeList('Parts')}</> : <>
               <MotionCard animation={draft.componentAnimation ?? componentEntrance(drawing!)} custom={!!draft.componentAnimation}
@@ -575,12 +588,16 @@ export default function App({ studio }: { studio: Studio }) {
             }} />
         </fieldset>}
 
+        {draft && tool === Tool.Library && <div className="panelBody">
+          <LibraryPicker components={components.filter((c) => c.id !== draft.id)} onAdd={(c) => insertIntoDraft(c)} />
+        </div>}
+
         {penOn && <PenPanel color={penColor} width={penWidth} canUndo={canUndoStroke}
           onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}
 
         {/* Stateful panels stay mounted: unmounting cancels uploads and generation. */}
         <fieldset disabled={mediaBusy} className="panelBody"
-          hidden={draft ? !!element : tool !== Tool.Library}>
+          hidden={draft ? !!element || tool === Tool.Library : tool !== Tool.Library}>
           <ComponentLibrary components={components} draft={drawing} onBusy={(working) => {
             if (working) { playback.stop(); setPreviewing(false); stage.current?.show(sceneIndex, false); }
             setGenerationBusy(working);
