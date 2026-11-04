@@ -1,6 +1,6 @@
 import type { PointerEvent } from 'react';
 import type { BackgroundMusic, Cue, Scene } from '../engine/types';
-import { moveCue, snapToCue } from '../engine/subtitles';
+import { CueEdge, moveCue, resizeCue, snapToCue } from '../engine/subtitles';
 import { elementAnimations, elementOrder } from '../engine/timeline';
 import { shapeGlyph, shapeName } from './shapeLabel';
 
@@ -32,6 +32,9 @@ interface Props {
   narration?: boolean;
   onAudio: () => void;
   onCues: (cues: Cue[]) => void;
+  // Selected CC line (shows end handles) and how to select one. Missing: lines are a guide only.
+  selectedCue?: number | null;
+  onCueSelect?: (index: number) => void;
 }
 
 // Fraction of the element's width under the pointer, 0..1.
@@ -57,7 +60,7 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 //   CC Captions    [line][line][line]
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
-export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues, narration = true }: Props) {
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
   const inScene = time >= entry.offset && time <= entry.offset + dur;
@@ -101,10 +104,21 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
   const script = entry.scene.narration?.trim() ?? '';
 
   // Drag a caption bar sideways to change when that line shows.
+  // Drag one end of the selected line to change its From or To.
+  function cueEdgeDown(index: number, edge: CueEdge) {
+    return (e: PointerEvent<HTMLElement>) => {
+      e.stopPropagation();
+      if (playing || e.button !== 0) { return; }
+      const lane = e.currentTarget.closest('.tlTrack')!;
+      track((ev) => onCues(resizeCue(cues, index, edge, fraction(ev, lane) * dur, dur)));
+    };
+  }
+
   function cueDown(index: number) {
     return (e: PointerEvent<HTMLElement>) => {
       e.stopPropagation();
       if (playing || e.button !== 0) { return; }
+      onCueSelect?.(index);
       const lane = e.currentTarget.parentElement!;
       const f0 = fraction(e, lane);
       const start = cues[index].start;
@@ -151,8 +165,12 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
       {cues.length > 0 && <div className="tlGrid tlLane">
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">CC</span><span className="name">Captions · {cues.length} lines</span></button>
         <div className="tlTrack" onPointerDown={scrubDown}>
-          {cues.map((c, i) => <div key={i} className="tlBar cue" title={c.text}
-            style={{ left: pct(c.start, dur), width: pct(c.end - c.start, dur) }} onPointerDown={cueDown(i)}>{c.text}</div>)}
+          {cues.map((c, i) => <div key={i} className={`tlBar cue ${selectedCue === i ? 'on' : ''}`} title={c.text}
+            style={{ left: pct(c.start, dur), width: pct(c.end - c.start, dur) }} onPointerDown={cueDown(i)}>
+            {selectedCue === i && <i className="cueEdge start" title="Drag to change From" onPointerDown={cueEdgeDown(i, CueEdge.Start)} />}
+            {c.text}
+            {selectedCue === i && <i className="cueEdge end" title="Drag to change To" onPointerDown={cueEdgeDown(i, CueEdge.End)} />}
+          </div>)}
         </div>
       </div>}
       </div>

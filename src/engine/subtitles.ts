@@ -46,6 +46,22 @@ export function moveCue(cues: Cue[], index: number, startMs: number, sceneMs: nu
   return cues.map((cue, i) => i === index ? { ...cue, start, end: start + length } : cue);
 }
 
+// Which end of a line is dragged.
+export const CueEdge = { Start: 'start', End: 'end' } as const;
+export type CueEdge = typeof CueEdge[keyof typeof CueEdge];
+
+const MIN_CUE_MS = 200;
+
+// Move one end of a line, snapped, keeping a minimum length and the scene bounds.
+export function resizeCue(cues: Cue[], index: number, edge: CueEdge, ms: number, sceneMs: number): Cue[] {
+  const c = cues[index];
+  const t = snap(ms);
+  const next = edge === CueEdge.Start
+    ? { ...c, start: Math.max(0, Math.min(c.end - MIN_CUE_MS, t)) }
+    : { ...c, end: Math.min(sceneMs, Math.max(c.start + MIN_CUE_MS, t)) };
+  return cues.map((cue, i) => i === index ? next : cue);
+}
+
 export function parseCues(value: unknown): Cue[] {
   if (value === undefined) { return []; }
   if (!Array.isArray(value) || value.length > MAX_CUES) { throw new Error('Captions must be a list'); }

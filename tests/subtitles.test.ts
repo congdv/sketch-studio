@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cueAt, shiftCues, moveCue, parseCues, scriptCues, snapToCue, toSrt } from '../src/engine/subtitles.ts';
+import { CueEdge, cueAt, resizeCue, shiftCues, moveCue, parseCues, scriptCues, snapToCue, toSrt } from '../src/engine/subtitles.ts';
 import { compileTimeline } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
@@ -90,4 +90,14 @@ test('shiftCues shows CC lines relative to when a component copy appears', () =>
   assert.deepEqual(shiftCues(cues, 0), cues);
   assert.deepEqual(shiftCues(cues, 1000), [{ start: 2000, end: 3000, text: 'later' }, { start: 0, end: 500, text: 'spans' }],
     'lines over before the copy appears are dropped, a line under way starts at 0');
+});
+
+test('resizeCue moves one end of a line, keeping it valid and in the scene', () => {
+  const cues = [{ start: 1000, end: 2000, text: 'a' }, { start: 3000, end: 4000, text: 'b' }];
+  assert.deepEqual(resizeCue(cues, 0, CueEdge.Start, 640, 5000)[0], { start: 600, end: 2000, text: 'a' });
+  assert.deepEqual(resizeCue(cues, 0, CueEdge.End, 2460, 5000)[0], { start: 1000, end: 2500, text: 'a' });
+  assert.equal(resizeCue(cues, 0, CueEdge.Start, 1990, 5000)[0].start, 1800, 'keeps a short minimum length');
+  assert.equal(resizeCue(cues, 1, CueEdge.End, 9000, 5000)[1].end, 5000, 'not past the scene end');
+  assert.equal(resizeCue(cues, 0, CueEdge.Start, -50, 5000)[0].start, 0);
+  assert.deepEqual(resizeCue(cues, 0, CueEdge.End, 2500, 5000)[1], cues[1], 'other lines unchanged');
 });

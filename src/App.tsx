@@ -24,6 +24,7 @@ import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
 import { groupMembers, groupName, groupParts, insertParts, ungroupParts } from './engine/groups';
 import { LibraryPicker } from './components/LibraryPicker';
+import { CuePanel } from './components/CuePanel';
 import { useComponentPlay } from './components/useComponentPlay';
 import type { Cue, DrawingComponent, Point } from './engine/types';
 import { shiftCues } from './engine/subtitles';
@@ -54,6 +55,8 @@ export default function App({ studio }: { studio: Studio }) {
   const [selected, setSelected] = useState<number | null>(null);
   // Shift/Cmd multi-selection, valid only for the scene it was made in.
   const [picks, setPicks] = useState<{ key: string; list: number[] }>({ key: '', list: [] });
+  // Selected CC line in the timeline, valid only for its scene.
+  const [cuePick, setCuePick] = useState<{ key: string; index: number } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [components, setComponents] = useState<DrawingComponent[]>(studio.components);
   const [save, setSave] = useState<{ state: SaveState; error?: string }>({ state: SaveState.Saved });
@@ -261,6 +264,7 @@ export default function App({ studio }: { studio: Studio }) {
       setSelected(list.length ? list[list.length - 1] : null);
       return;
     }
+    setCuePick(null);
     // A grouped part picks its whole group, unless Alt asked for just this part.
     const members = index === null || exact ? [] : groupMembers(sceneElements, index);
     setPicks({ key: sceneKey, list: members.length > 1 ? members : [] });
@@ -454,6 +458,7 @@ export default function App({ studio }: { studio: Studio }) {
   const marks = elementOrder(scene);
   const animations = elementAnimations(scene);
   const element = selected === null ? undefined : sceneElements[selected];
+  const selectedCue = !draft && cuePick?.key === sceneKey && scene.subtitles?.[cuePick.index] ? cuePick.index : null;
   const picked = picks.key === sceneKey && selected !== null ? picks.list.filter((i) => i < sceneElements.length) : [];
   const sceneTitle = scene.title || `Scene ${sceneIndex + 1}`;
   // Clickable caption area: the scene caption, or the first CC line when CC replaces it.
@@ -569,7 +574,12 @@ export default function App({ studio }: { studio: Studio }) {
               </Card>
             </>}
             <div className="error" role="status">{saveError}</div>
-          </> : element || picked.length > 1 ? <>{shapePanel}{shapeList('In this scene')}</>
+          </> : selectedCue !== null && scene.subtitles ? <CuePanel key={`${sceneKey}:${selectedCue}`} cue={scene.subtitles[selectedCue]} index={selectedCue}
+              count={scene.subtitles.length} sceneMs={sceneDuration(scene)} onClose={() => setCuePick(null)}
+              onStep={(i) => setCuePick({ key: sceneKey, index: i })}
+              onChange={(cue) => updateScene({ ...scene, subtitles: scene.subtitles!.map((c, i) => i === selectedCue ? cue : c) })}
+              onDelete={() => { updateScene({ ...scene, subtitles: scene.subtitles!.filter((_, i) => i !== selectedCue) }); setCuePick(null); }} />
+            : element || picked.length > 1 ? <>{shapePanel}{shapeList('In this scene')}</>
             : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length} ccOn={project.cc !== false}
               captionStyle={project.captionStyle ?? {}} onCaptionStyle={(captionStyle) => updateProject({ ...project, captionStyle })}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
@@ -653,7 +663,10 @@ export default function App({ studio }: { studio: Studio }) {
         playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={draft ? undefined : project.music}
         onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
         onRetime={retimeElement} onScene={goScene} onAddScene={draft ? undefined : addScene} onAudio={() => { if (!draft) { pickTool(Tool.Sound); } }} narration={!draft}
-        onCues={(subtitles) => updateScene({ ...scene, subtitles })} />
+        onCues={(subtitles) => updateScene({ ...scene, subtitles })}
+        selectedCue={selectedCue} onCueSelect={draft ? undefined : (index) => {
+          selectElement(null); setTool(Tool.Select); setCuePick({ key: sceneKey, index });
+        }} />
     </div>
   );
 }
