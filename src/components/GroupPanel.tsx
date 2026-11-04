@@ -29,14 +29,18 @@ interface Props {
   sharedGroup?: string;
   onSimpleGroup?: () => void;
   onUngroup?: (name: string) => void;
+  // Save a copy of the picked items as a new library component.
+  onAddToLibrary?: (name: string) => void;
   onDelete: () => void;
   onClear: () => void;
 }
 
 // Several shapes picked with Shift or Cmd: group them into one component.
-export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sharedGroup, onSimpleGroup, onUngroup, onDelete, onClear }: Props) {
+export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onClear }: Props) {
   const firstText = elements.find((e) => e.type === 'text');
   const [name, setName] = useState(firstText?.type === 'text' ? firstText.text : 'Group');
+  // Name last added to the library, so the button confirms it once.
+  const [added, setAdded] = useState('');
   const together = starts.every((t) => t === starts[0]);
 
   // What the style controls apply to.
@@ -113,11 +117,13 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sha
       {elements.some((e) => e.type === 'group') && <span className="hint">Placed components keep their own style. Edit them in the component editor.</span>}
     </Card>}
 
-    {onGroup && <Card title="Group into component">
+    {(onGroup || onAddToLibrary) && <Card title={onGroup ? 'Make a component' : 'Add to library'}>
       <label className="field"><span className="hint">Component name</span>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <Button variant={Variant.Primary} className="wide" disabled={!name.trim()} onClick={() => onGroup(name.trim())}>❖ Group</Button>
-      <span className="hint">They become one component in the same spot, drawn in together. It is saved to your library, so you can redraw it with AI or reuse it.</span>
+      {onAddToLibrary && <Button variant={onGroup ? Variant.Ghost : Variant.Primary} className="wide" disabled={!name.trim() || added === name.trim()}
+        onClick={() => { onAddToLibrary(name.trim()); setAdded(name.trim()); }}>{added === name.trim() ? '✓ Added to library' : '＋ Add to library'}</Button>}
+      {onGroup && <Button variant={Variant.Primary} className="wide" disabled={!name.trim()} onClick={() => onGroup(name.trim())}>❖ Group into component</Button>}
+      <span className="hint">Add to library saves a copy to reuse in any project; nothing here changes.{onGroup ? ' Group also swaps the picked items for that component in this spot.' : ''}</span>
     </Card>}
 
     <button type="button" className="btn btn-ghost btn-danger" onClick={onDelete}>Delete {elements.length} shapes</button>

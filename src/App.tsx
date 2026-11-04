@@ -473,7 +473,11 @@ export default function App({ studio }: { studio: Studio }) {
       onStyle={(patch) => updateScene({ ...scene, elements: restyle(scene.elements, picked, patch) })}
       sharedGroup={draft ? sharedGroupName : undefined}
       onSimpleGroup={draft ? () => updateScene({ ...scene, elements: groupParts(scene.elements, picked) }) : undefined}
-      onUngroup={draft ? (name) => updateScene({ ...scene, elements: ungroupParts(scene.elements, name) }) : undefined} />
+      onUngroup={draft ? (name) => updateScene({ ...scene, elements: ungroupParts(scene.elements, name) }) : undefined}
+      onAddToLibrary={(name) => {
+        const { component } = groupComponent(scene, picked, name, crypto.randomUUID());
+        setComponents((list) => [...list, component]);
+      }} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
     onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
