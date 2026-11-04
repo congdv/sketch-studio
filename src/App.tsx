@@ -5,7 +5,7 @@ import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
 import { strokeToPath } from "./engine/stroke";
-import { appearTogether, elementAnimations, elementOrder, retime, sceneDuration } from "./engine/timeline";
+import { appendTimed, appearTogether, elementAnimations, elementOrder, retime, sceneDuration } from "./engine/timeline";
 import { moveElement, restyle } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
@@ -173,7 +173,7 @@ export default function App({ studio }: { studio: Studio }) {
   function addComponent(c: DrawingComponent, point: Point = [80, 180]) {
     const scene = project.scenes[sceneIndex];
     const instance = placeComponent(c, point);
-    updateScene({ ...scene, elements: [...scene.elements, instance] });
+    updateScene(appendTimed(scene, instance));
     setSelected(scene.elements.length);
     setTool(Tool.Select);
   }
@@ -321,7 +321,7 @@ export default function App({ studio }: { studio: Studio }) {
 
     const scene = project.scenes[sceneIndex];
     const index = scene.elements.length;
-    updateScene({ ...scene, elements: [...scene.elements, el] });
+    updateScene(appendTimed(scene, el));
     setLastStroke({ key: sceneKey, index });
   }
 
@@ -335,7 +335,7 @@ export default function App({ studio }: { studio: Studio }) {
 
   function addElement(type: ElementType) {
     const scene = project.scenes[sceneIndex];
-    updateScene({ ...scene, elements: [...scene.elements, structuredClone(TEMPLATES[type])] });
+    updateScene(appendTimed(scene, structuredClone(TEMPLATES[type])));
     setTool(Tool.Select);
     selectElement(scene.elements.length);
   }

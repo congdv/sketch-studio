@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appearTogether, compileTimeline, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
+import { appendTimed, appearTogether, compileTimeline, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const project: Project = { id:'test',name:'Test',size:[400,400],paper:'plain',scenes:[
@@ -159,4 +159,29 @@ test('animations with an exit pass validation, bad exits do not', async () => {
   assert.equal(parseAnimation({ ...base, exit: 'fade', exitStart: 2000, exitDuration: 500 })?.exit, 'fade');
   assert.throws(() => parseAnimation({ ...base, exit: 'explode', exitStart: 2000, exitDuration: 500 }));
   assert.throws(() => parseAnimation({ ...base, exit: 'fade', exitStart: -1, exitDuration: 500 }));
+});
+
+test('appendTimed starts a new shape right after the last one has come in', () => {
+  const rect = { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10 };
+  const scene = { duration: 10000, caption: '', elements: [timed(3000), timed(0)] };
+  const added = appendTimed(scene, rect);
+  assert.equal(added.elements.length, 3);
+  assert.equal(elementAnimations(added)[2].start, 3300, 'after the latest end (3000 + 300)');
+  assert.equal(elementAnimations(added)[0].start, 3000, 'others unchanged');
+});
+
+test('appendTimed keeps the new shape inside the scene and starts empty scenes at 0', () => {
+  const rect = { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10 };
+  const late = appendTimed({ duration: 5000, caption: '', elements: [timed(4900)] }, rect);
+  const a = elementAnimations(late)[1];
+  assert.ok(a.start + a.duration <= 5000);
+  assert.equal(elementAnimations(appendTimed({ duration: 5000, caption: '', elements: [] }, rect))[0].start, 0);
+});
+
+test('appendTimed keeps a component\'s own entrance style', () => {
+  const group = { type: 'group' as const, id: 'c', componentId: 'c', name: 'C', size: [10, 10] as [number, number], x: 0, y: 0, scale: 1, rotation: 0, elements: [],
+    animation: { entrance: 'grow' as const, start: 0, duration: 800, motion: 'sway' as const, amount: 3, period: 2000 } };
+  const added = appendTimed({ duration: 8000, caption: '', elements: [timed(1000)] }, group);
+  const a = elementAnimations(added)[1];
+  assert.deepEqual([a.entrance, a.start, a.duration, a.motion], ['grow', 1300, 800, 'sway']);
 });

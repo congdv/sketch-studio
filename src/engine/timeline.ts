@@ -132,6 +132,16 @@ export function appearTogether(s: Scene, indexes: number[], startMs?: number): S
   return s.elements.map((e,i)=>indexes.includes(i)?{...e,animation:{...anims[i],start:Math.max(0,Math.min(length-anims[i].duration,start))}}:e);
 }
 
+// Add an element that comes in right after the latest one has finished, kept
+// inside the scene. Its own entrance style (e.g. a component's) is kept.
+export function appendTimed(s: Scene, element: SceneElement): Scene {
+  const after=Math.max(0,...elementAnimations(s).map(a=>a.start+a.duration));
+  const base=element.animation??DEFAULT_ANIMATION;
+  const length=sceneDuration({...s,elements:[...s.elements,element]});
+  const start=Math.max(0,Math.min(length-base.duration,after));
+  return {...s,elements:[...s.elements,{...element,animation:{...base,start}}]};
+}
+
 export interface OrderMark { order: number; startMs: number }
 
 // Rank of each element by entrance time (1 = first). Same start time, same rank.
