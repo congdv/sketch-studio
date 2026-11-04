@@ -41,6 +41,26 @@ export async function saveAudio(data:Buffer,name:string,source:SceneAudio['sourc
   finally{await rm(input,{force:true});}
 }
 
+const MAX_CLIPS=200;
+const MAX_NARRATION_MS=180000;
+
+// Join sentence clips in order with the same pause between them, in one ffmpeg pass.
+export async function joinMany(ids:string[],gap:number,name:string,signal:AbortSignal):Promise<SceneAudio>{
+  if(!Array.isArray(ids)||!ids.length||ids.length>MAX_CLIPS){throw new Error(`Join 1–${MAX_CLIPS} clips`);}
+  if(!Number.isFinite(gap)||gap<0||gap>30000){throw new Error('Pause gap must be between 0 and 30 seconds');}
+  const clips=await Promise.all(ids.map(readAudio));
+  const total=clips.reduce((sum,c)=>sum+c.audio.duration,0)+gap*(clips.length-1);
+  if(total>MAX_NARRATION_MS){throw new Error('Combined narration must be no longer than 3 minutes');}
+  const file=join(AUDIO_DIR,`${crypto.randomUUID()}.joined.wav`);
+  // [0:a]apad=pad_dur=0.5[a0];[1:a]apad...[a1];[2:a]anull[a2];[a0][a1][a2]concat=n=3:v=0:a=1[out]
+  const pads=clips.map((_,i)=>i<clips.length-1&&gap>0?`[${i}:a]apad=pad_dur=${gap/1000}[a${i}]`:`[${i}:a]anull[a${i}]`).join(';');
+  const filter=`${pads};${clips.map((_,i)=>`[a${i}]`).join('')}concat=n=${clips.length}:v=0:a=1[out]`;
+  try{
+    await run(FFMPEG,['-nostdin','-y','-v','error',...clips.flatMap(c=>['-i',c.path]),'-filter_complex',filter,'-map','[out]',file],signal);
+    return await saveAudio(await readFile(file),name,'clone',signal);
+  }finally{await rm(file,{force:true});}
+}
+
 export async function joinAudio(firstId:string,secondId:string,gap:number,signal:AbortSignal):Promise<SceneAudio>{
   if(!Number.isFinite(gap)||gap<0||gap>30000){throw new Error('Pause gap must be between 0 and 30 seconds');}
   const first=await readAudio(firstId);const second=await readAudio(secondId);

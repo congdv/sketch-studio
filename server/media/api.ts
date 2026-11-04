@@ -3,7 +3,8 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
-import { createVoice,readAudio,saveAudio,joinAudio } from './audio.ts';
+import { createVoice,readAudio,saveAudio,joinAudio,joinMany } from './audio.ts';
+import { cloneLine,cloneStatus,stopClone } from '../voice/f5.ts';
 import { cancelExport,EXPORT_DIR,getExport,startExport,latestExport } from './export.ts';
 
 async function body(req:IncomingMessage,max=2_000_000):Promise<Buffer>{
@@ -54,6 +55,18 @@ export function mediaApi():Plugin{
         const input=JSON.parse((await body(req)).toString());
         json(200,{audio:await joinAudio(input.firstId,input.secondId,input.gap,controller.signal)});return;
       }
+      if(req.method==='POST'&&path==='/api/media/audio/join-many'){
+        if(!req.headers['content-type']?.startsWith('application/json')){throw new Error('JSON required');}
+        const input=JSON.parse((await body(req)).toString());
+        json(200,{audio:await joinMany(input.ids,input.gap,String(input.name??'Narration').slice(0,120),controller.signal)});return;
+      }
+      // Cloned voice (local F5-TTS): status, then one sentence per request.
+      if(req.method==='GET'&&path==='/api/media/clone'){json(200,await cloneStatus());return;}
+      if(req.method==='POST'&&path==='/api/media/clone'){
+        if(!req.headers['content-type']?.startsWith('application/json')){throw new Error('JSON required');}
+        const input=JSON.parse((await body(req)).toString());
+        json(200,{audio:await cloneLine(input,controller.signal)});return;
+      }
       const audio=/^\/api\/media\/audio\/([^/]+)$/.exec(path);
       if(req.method==='GET'&&audio){const a=await readAudio(audio[1]);await serve(req,res,a.path,'audio/wav');return;}
       if(req.method==='POST'&&path==='/api/media/voice'){
@@ -85,7 +98,8 @@ export function mediaApi():Plugin{
     }catch(e){json(400,{error:(e as Error).message.slice(0,1000)});}
   }
   return {name:'sketch-studio-media',
-    configureServer(s){s.middlewares.use((req,res,next)=>{void handle(req,res,next);});},
+    // Free the F5 voice worker when the server closes, including Vite restarts.
+    configureServer(s){s.middlewares.use((req,res,next)=>{void handle(req,res,next);});s.httpServer?.once('close',stopClone);},
     configurePreviewServer(s){s.middlewares.use((req,res,next)=>{void handle(req,res,next);});},
   };
 }

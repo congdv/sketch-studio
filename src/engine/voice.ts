@@ -1,0 +1,133 @@
+import type { Cue, Rhythm as RhythmName, RhythmVoice, VoiceLibrary, VoiceLine, VoiceProfile, VoiceSetup } from './types.ts';
+import { scriptCues } from './subtitles.ts';
+
+// Cloned voice: the narration is split into sentences, each spoken in a rhythm.
+// A rhythm is a reference recording of the user speaking in that style.
+
+export const Rhythm = {
+  Conversational: 'conversational', Curious: 'curious', Storytelling: 'storytelling', Excited: 'excited', Calm: 'calm',
+} as const satisfies Record<string, RhythmName>;
+
+export const RHYTHMS: { id: RhythmName; label: string; purpose: string; example: string; speed: number }[] = [
+  { id: Rhythm.Conversational, label: 'Conversational', purpose: 'Natural explanations', example: 'So, how does this actually work?', speed: 1 },
+  { id: Rhythm.Curious, label: 'Curious', purpose: 'Interesting questions', example: 'But why does Canada have ten provinces?', speed: 1 },
+  { id: Rhythm.Storytelling, label: 'Storytelling', purpose: 'History', example: 'It all started back in 1867.', speed: 0.92 },
+  { id: Rhythm.Excited, label: 'Excited', purpose: 'Surprising facts', example: "And here's the interesting part!", speed: 1.08 },
+  { id: Rhythm.Calm, label: 'Calm', purpose: 'Complicated ideas', example: 'To understand this, we need to look at the map.', speed: 0.88 },
+];
+
+const DEFAULT_GAP_MS = 300;
+const MAX_GAP_MS = 3000;
+const MIN_SPEED = 0.5;
+const MAX_SPEED = 2;
+const MAX_TEXT = 1000;
+
+export function defaultVoice(): VoiceSetup {
+  const rhythms = Object.fromEntries(RHYTHMS.map((r) => [r.id, { refText: '', speed: r.speed }])) as Record<RhythmName, RhythmVoice>;
+  return { gap: DEFAULT_GAP_MS, rhythms };
+}
+
+// Voice settings from disk or the browser, with defaults for anything missing.
+export function parseVoice(value: unknown): VoiceSetup {
+  const base = defaultVoice();
+  if (!value || typeof value !== 'object') { return base; }
+  const v = value as { gap?: unknown; rhythms?: Record<string, Partial<RhythmVoice>> };
+  const gap = typeof v.gap === 'number' && v.gap >= 0 && v.gap <= MAX_GAP_MS ? v.gap : base.gap;
+  for (const { id } of RHYTHMS) {
+    const r = v.rhythms?.[id];
+    if (!r) { continue; }
+    const speed = r.speed ?? base.rhythms[id].speed;
+    if (typeof speed !== 'number' || speed < MIN_SPEED || speed > MAX_SPEED) { throw new Error(`Speed must be between ${MIN_SPEED} and ${MAX_SPEED}`); }
+    if (r.refText !== undefined && (typeof r.refText !== 'string' || r.refText.length > MAX_TEXT)) { throw new Error('Reference text is too long'); }
+    base.rhythms[id] = {
+      refText: r.refText ?? '', speed,
+      ...(typeof r.refId === 'string' ? { refId: r.refId } : {}),
+      ...(typeof r.refName === 'string' ? { refName: r.refName.slice(0, 120) } : {}),
+    };
+  }
+  return { gap, rhythms: base.rhythms };
+}
+
+// "Why? It began in 1867. Wow!" -> ["Why?", "It began in 1867.", "Wow!"]
+export function splitSentences(text: string): string[] {
+  return (text.match(/[^.!?…]+[.!?…]+["')\]]*|[^.!?…]+$/g) ?? []).map((s) => s.trim()).filter(Boolean);
+}
+
+// A first guess from the wording; the user can change it.
+export function guessRhythm(sentence: string): RhythmName {
+  const s = sentence.trim();
+  if (s.endsWith('?')) { return Rhythm.Curious; }
+  if (s.endsWith('!')) { return Rhythm.Excited; }
+  if (/^(to understand|let's|let us|imagine|think of)\b|\bwe need to\b/i.test(s)) { return Rhythm.Calm; }
+  if (/\b(1[0-9]{3}|20[0-9]{2})\b|\b(started|began|long ago|back in|years ago|once)\b/i.test(s)) { return Rhythm.Storytelling; }
+  return Rhythm.Conversational;
+}
+
+// Sentences of the script; unchanged sentences keep their rhythm and clip.
+export function syncLines(narration: string, lines: VoiceLine[] = []): VoiceLine[] {
+  const unused = [...lines];
+  return splitSentences(narration).map((text) => {
+    const at = unused.findIndex((l) => l.text === text);
+    if (at >= 0) { return unused.splice(at, 1)[0]; }
+    return { text, rhythm: guessRhythm(text) };
+  });
+}
+
+// What a clip is made from; a different key means the clip is out of date.
+export function lineKey(line: VoiceLine, voice: VoiceSetup): string {
+  const r = voice.rhythms[line.rhythm];
+  return JSON.stringify([line.text, line.rhythm, r.refId ?? '', r.refText, r.speed]);
+}
+
+export function staleLines(lines: VoiceLine[], voice: VoiceSetup): number[] {
+  return lines.flatMap((l, i) => l.clip && l.clipKey === lineKey(l, voice) ? [] : [i]);
+}
+
+// CC lines timed from the real clip lengths, joined with `gap` ms between clips.
+export function linesToCues(lines: VoiceLine[], gap: number): Cue[] {
+  let offset = 0;
+  return lines.flatMap((l) => {
+    if (!l.clip) { return []; }
+    const cues = scriptCues(l.text, l.clip.duration).map((c) => ({ ...c, start: c.start + offset, end: c.end + offset }));
+    offset += l.clip.duration + gap;
+    return cues;
+  });
+}
+
+// Voice library: several named voices, each with its own rhythm references.
+const FIRST_VOICE = 'My voice';
+// Fixed id for the first voice, so projects keep pointing at it across reloads.
+const FIRST_ID = 'my-voice';
+const MAX_VOICES = 50;
+const MAX_NAME = 80;
+
+function profile(name: string, setup: VoiceSetup = defaultVoice(), id: string = crypto.randomUUID()): VoiceProfile {
+  return { id, name, ...setup };
+}
+
+// The library from disk. An old single setup becomes the first voice; never empty.
+export function parseVoiceLibrary(value: unknown): VoiceLibrary {
+  const v = value as { profiles?: unknown } | null;
+  if (!v || !Array.isArray(v.profiles)) { return { profiles: [profile(FIRST_VOICE, parseVoice(value), FIRST_ID)] }; }
+  const profiles = v.profiles.slice(0, MAX_VOICES).map((raw, i) => {
+    const p = (raw ?? {}) as { id?: unknown; name?: unknown };
+    const id = typeof p.id === 'string' && p.id ? p.id.slice(0, 100) : crypto.randomUUID();
+    const name = typeof p.name === 'string' && p.name.trim() ? p.name.slice(0, MAX_NAME) : `Voice ${i + 1}`;
+    return profile(name, parseVoice(raw), id);
+  });
+  return { profiles: profiles.length ? profiles : [profile(FIRST_VOICE, defaultVoice(), FIRST_ID)] };
+}
+
+// The project's voice, or the first one if it has none or it was deleted.
+export function voiceFor(library: VoiceLibrary, id: string | undefined): VoiceProfile {
+  return library.profiles.find((p) => p.id === id) ?? library.profiles[0];
+}
+
+export function addVoice(library: VoiceLibrary, name: string): VoiceLibrary {
+  return { profiles: [...library.profiles, profile(name)] };
+}
+
+export function copyVoice(library: VoiceLibrary, id: string): VoiceLibrary {
+  const source = voiceFor(library, id);
+  return { profiles: [...library.profiles, profile(`${source.name} copy`, { gap: source.gap, rhythms: structuredClone(source.rhythms) })] };
+}

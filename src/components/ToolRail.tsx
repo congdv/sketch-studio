@@ -13,6 +13,7 @@ const SCENE_TOOLS: { tool: Tool; glyph: string; label: string; key?: string }[] 
   { tool: Tool.Lesson, glyph: '✦', label: 'AI' },
   { tool: Tool.Library, glyph: '❖', label: 'Library' },
   { tool: Tool.Sound, glyph: '♪', label: 'Sound' },
+  { tool: Tool.Voice, glyph: '🎙', label: 'Voice' },
   { tool: Tool.Export, glyph: '⤓', label: 'Export' },
 ];
 const COMPONENT_TOOLS = new Set<Tool>([Tool.Select, Tool.Pen, Tool.Library]);

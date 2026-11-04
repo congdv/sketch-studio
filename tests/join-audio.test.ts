@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {saveAudio,joinAudio,readAudio} from '../server/media/audio.ts';
+import {saveAudio,joinAudio,joinMany,readAudio} from '../server/media/audio.ts';
 
 function tone(){
   const data=Buffer.alloc(44+48000);data.write('RIFF');data.writeUInt32LE(data.length-8,4);data.write('WAVEfmt ',8);
@@ -35,4 +35,13 @@ test('a zero-second gap joins clips directly',async()=>{
   const second=await saveAudio(tone(),'Second','upload');
   const joined=await joinAudio(first.id,second.id,0,new AbortController().signal);
   assert.equal(joined.duration,2000);
+});
+
+test('joinMany puts several sentence clips one after another with pauses',async()=>{
+  const clips=[await saveAudio(tone(),'One','clone'),await saveAudio(tone(),'Two','clone'),await saveAudio(tone(),'Three','clone')];
+  const joined=await joinMany(clips.map(c=>c.id),500,'Scene narration',new AbortController().signal);
+  assert.equal(joined.duration,4000,'three 1s clips and two 0.5s pauses');
+  assert.equal(joined.name,'Scene narration');
+  await assert.rejects(joinMany([],500,'x',new AbortController().signal),/clip/);
+  await assert.rejects(joinMany(['../x'],0,'x',new AbortController().signal),/Invalid audio ID/);
 });

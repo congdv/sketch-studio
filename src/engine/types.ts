@@ -17,7 +17,8 @@ export interface SceneAudio {
   id: string;
   duration: number;
   name: string;
-  source: 'upload' | 'recording' | 'openai' | 'local' | 'music';
+  // clone: generated from the user's own reference voice (local F5-TTS).
+  source: 'upload' | 'recording' | 'openai' | 'local' | 'music' | 'clone';
   volume: number;
 }
 
@@ -77,6 +78,20 @@ export interface GroupEl extends DrawingComponent {
 
 export type SceneElement = ShapeElement | GroupEl;
 
+// Speaking style of a cloned-voice sentence; each rhythm has its own reference clip.
+export type Rhythm = 'conversational' | 'curious' | 'storytelling' | 'excited' | 'calm';
+
+// One narration sentence with its rhythm and, once generated, its clip.
+// clipKey records what the clip was made from, to tell when it is out of date.
+export interface VoiceLine { text: string; rhythm: Rhythm; clip?: { id: string; duration: number }; clipKey?: string }
+
+// The user's cloned voice: a reference clip (and its exact words) per rhythm.
+export interface RhythmVoice { refId?: string; refName?: string; refText: string; speed: number }
+export interface VoiceSetup { gap: number; rhythms: Record<Rhythm, RhythmVoice> }
+// A named voice in the library; each project picks one.
+export interface VoiceProfile extends VoiceSetup { id: string; name: string }
+export interface VoiceLibrary { profiles: VoiceProfile[] }
+
 // One closed-caption line, ms from the scene start.
 export interface Cue { start: number; end: number; text: string }
 
@@ -86,6 +101,8 @@ export interface Scene {
   narration?: string;
   // Closed captions of the narration.
   subtitles?: Cue[];
+  // Cloned-voice sentences of the narration (Voice editor).
+  lines?: VoiceLine[];
   duration?: number;
   audio?: SceneAudio;
   // Keep the previous scene's drawing and only add this scene's elements.
@@ -108,6 +125,8 @@ export interface Project {
   captionStyle?: CaptionStyle;
   // Show closed captions in the video (default on).
   cc?: boolean;
+  // Voice from the voice library used in the Voice editor (default: the first one).
+  voiceId?: string;
   music?: BackgroundMusic;
   componentAnimation?: ElementAnimation;
   id: string;

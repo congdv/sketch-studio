@@ -25,6 +25,11 @@ import { PasteSvg } from './components/PasteSvg';
 import { groupMembers, groupName, groupParts, insertParts, ungroupParts } from './engine/groups';
 import { LibraryPicker } from './components/LibraryPicker';
 import { CuePanel } from './components/CuePanel';
+import { VoiceEditor } from './components/VoiceEditor';
+import { VoiceSetupPanel } from './components/VoiceSetupPanel';
+import { parseVoiceLibrary, voiceFor } from './engine/voice';
+import { loadVoices, saveVoices } from './store/voice';
+import type { VoiceLibrary } from './engine/types';
 import { useComponentPlay } from './components/useComponentPlay';
 import type { Cue, DrawingComponent, Point } from './engine/types';
 import { shiftCues } from './engine/subtitles';
@@ -85,6 +90,17 @@ export default function App({ studio }: { studio: Studio }) {
   },[]);
   const playback=usePlayback(project,stage,onPreview);
   const componentPlay = useComponentPlay(stage);
+
+  // Voice library (studio-data/voice.json), saved shortly after each change.
+  const [voices, setVoicesState] = useState<VoiceLibrary>(() => parseVoiceLibrary(null));
+  const [voiceError, setVoiceError] = useState('');
+  const voiceTimer = useRef(0);
+  useEffect(() => { void loadVoices().then(setVoicesState).catch((e: Error) => setVoiceError(e.message)); }, []);
+  function setVoices(next: VoiceLibrary) {
+    setVoicesState(next);
+    window.clearTimeout(voiceTimer.current);
+    voiceTimer.current = window.setTimeout(() => { void saveVoices(next).then(() => setVoiceError('')).catch((e: Error) => setVoiceError(e.message)); }, 400);
+  }
   // The whole component as one placed copy, for the Motion card's looping preview.
   const draftCopy = useMemo(() => draft && placeComponent({ id: draft.id, name: draft.name, size: draft.size,
     elements: draft.scenes[0].elements as DrawingComponent['elements'] }, [0, 0]), [draft]);
@@ -529,11 +545,18 @@ export default function App({ studio }: { studio: Studio }) {
         onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}
         onPause={() => playback.stop()} onBackToEdit={backToEdit}
         onDiscard={closeComponent} onSave={saveComponent}
-        canUndo={history.past.length > 0} canRedo={history.future.length > 0}
+        canUndo={!busy && history.past.length > 0} canRedo={!busy && history.future.length > 0}
         onUndo={() => stepHistory(true)} onRedo={() => stepHistory(false)}
         componentPlaying={componentPlay.playing} onPlayComponent={toggleComponentPlay} />
 
       <ToolRail tool={tool} inComponent={!!draft} disabled={busy} onTool={pickTool} onAddShape={addElement} />
+
+      {/* Voice editor covers the stage and timeline; kept mounted so a running generation is not lost. */}
+      {!draft && <div className="voiceArea" hidden={tool !== Tool.Voice}>
+        <VoiceEditor scene={scene} sceneIndex={sceneIndex} voice={voiceFor(voices, project.voiceId)}
+          titles={project.scenes.map((s, i) => s.title || `Scene ${i + 1}`)}
+          onScene={updateScene} onGoScene={goScene} onBusy={(working) => { if (working) { playback.stop(); } setGenerationBusy(working); }} />
+      </div>}
 
       <main className="stageArea" onClick={mode === Mode.Play ? backToEdit : undefined}>
         <div className="banner"><span className={banner.loud ? 'loud' : ''}>{banner.text}</span></div>
@@ -600,6 +623,12 @@ export default function App({ studio }: { studio: Studio }) {
 
         {draft && tool === Tool.Library && <div className="panelBody">
           <LibraryPicker components={components.filter((c) => c.id !== draft.id)} onAdd={(c) => insertIntoDraft(c)} />
+        </div>}
+
+        {!draft && tool === Tool.Voice && <div className="panelBody">
+          <VoiceSetupPanel library={voices} activeId={voiceFor(voices, project.voiceId).id} onLibrary={setVoices}
+            onPick={(voiceId) => updateProject({ ...project, voiceId })} />
+          <div className="error" role="status">{voiceError}</div>
         </div>}
 
         {penOn && <PenPanel color={penColor} width={penWidth} canUndo={canUndoStroke}

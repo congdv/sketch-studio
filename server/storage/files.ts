@@ -6,6 +6,7 @@ import { join } from 'node:path';
 //     projects/<id>.json     one lesson: scenes, shapes, narration
 //     components/<id>.json   one reusable drawing
 //     state.json             { "currentId": "<last opened project>" }
+//     voice.json             cloned-voice settings: a reference clip per rhythm
 export const DATA_DIR = join(process.cwd(), 'studio-data');
 
 export const Collection = { Projects: 'projects', Components: 'components' } as const;
@@ -16,6 +17,7 @@ export interface StudioData extends StudioState { projects: unknown[]; component
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,100}$/;
 const STATE_FILE = 'state.json';
+const VOICE_FILE = 'voice.json';
 const JSON_INDENT = 2;
 
 function safeId(id: string): string {
@@ -67,4 +69,14 @@ export async function removeItem(dir: string, collection: Collection, id: string
 export async function writeState(dir: string, state: StudioState) {
   await mkdir(dir, { recursive: true });
   await writeJson(join(dir, STATE_FILE), state);
+}
+
+// Cloned-voice settings, shared by all projects. null until first saved.
+export async function readVoice(dir = DATA_DIR): Promise<unknown> {
+  return readJson(join(dir, VOICE_FILE));
+}
+
+export async function writeVoice(dir: string, voice: unknown) {
+  await mkdir(dir, { recursive: true });
+  await writeJson(join(dir, VOICE_FILE), voice);
 }

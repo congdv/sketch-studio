@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Collection, readStudio, removeItem, writeItem, writeState } from '../server/storage/files.ts';
+import { Collection, readStudio, readVoice, removeItem, writeItem, writeState, writeVoice } from '../server/storage/files.ts';
 
 async function withDir(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), 'studio-data-'));
@@ -38,4 +38,11 @@ test('ids that could escape the folder are rejected', () => withDir(async (dir) 
   await assert.rejects(writeItem(dir, Collection.Projects, '../evil', project), /id/);
   await assert.rejects(writeItem(dir, Collection.Projects, 'a/b', project), /id/);
   await assert.rejects(removeItem(dir, Collection.Components, '..'), /id/);
+}));
+
+test('voice settings are one readable file, empty until saved', () => withDir(async (dir) => {
+  assert.equal(await readVoice(dir), null);
+  await writeVoice(dir, { gap: 300, rhythms: {} });
+  assert.deepEqual(await readVoice(dir), { gap: 300, rhythms: {} });
+  assert.ok((await readFile(join(dir, 'voice.json'), 'utf8')).includes('\n  "gap": 300'));
 }));

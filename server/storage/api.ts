@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { Collection, DATA_DIR, readStudio, removeItem, writeItem, writeState } from './files.ts';
+import { Collection, DATA_DIR, readStudio, readVoice, removeItem, writeItem, writeState, writeVoice } from './files.ts';
+import { parseVoiceLibrary } from '../../src/engine/voice.ts';
 
 const MAX_BODY = 20_000_000;
 const COLLECTIONS = new Set<string>(Object.values(Collection));
@@ -9,6 +10,8 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 // Routes:
 //   GET    /api/studio                     -> { projects, components, currentId }
 //   PUT    /api/studio/state               <- { currentId }
+//   GET    /api/studio/voice               -> voice library (one default voice when none)
+//   PUT    /api/studio/voice               <- voice library
 //   PUT    /api/studio/<collection>/<id>   <- item JSON
 //   DELETE /api/studio/<collection>/<id>
 export function storageApi(dir = DATA_DIR): Plugin {
@@ -37,6 +40,11 @@ export function storageApi(dir = DATA_DIR): Plugin {
         }
         return JSON.parse(text) as unknown;
       };
+
+      if (parts.length === 1 && parts[0] === 'voice') {
+        if (req.method === 'GET') { send(200, parseVoiceLibrary(await readVoice(dir))); return; }
+        if (req.method === 'PUT') { await writeVoice(dir, parseVoiceLibrary(await body())); send(200, { ok: true }); return; }
+      }
 
       if (parts.length === 1 && parts[0] === 'state' && req.method === 'PUT') {
         const state = await body() as { currentId?: unknown };

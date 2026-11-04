@@ -18,3 +18,16 @@ export async function appendVoice(first:SceneAudio,file:File,gap:number,signal:A
     body:JSON.stringify({firstId:first.id,secondId:second.id,gap}),signal});
   return {...result.audio,volume:first.volume};
 }
+
+// Cloned voice (local F5-TTS).
+export async function cloneStatus():Promise<{available:boolean;python:string}>{
+  return mediaRequest('/clone');
+}
+
+export async function cloneSentence(text:string,refId:string,refText:string,speed:number,signal:AbortSignal):Promise<SceneAudio>{
+  return (await mediaRequest<{audio:SceneAudio}>('/clone',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,refId,refText,speed}),signal})).audio;
+}
+
+export async function joinClips(ids:string[],gap:number,name:string,signal:AbortSignal):Promise<SceneAudio>{
+  return (await mediaRequest<{audio:SceneAudio}>('/audio/join-many',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,gap,name}),signal})).audio;
+}
