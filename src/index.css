@@ -314,7 +314,8 @@ details[open] > summary { margin-bottom: 10px; }
 .tlScript.audio { border-style: solid; border-color: var(--blue-soft); background: var(--blue-soft); color: var(--blue); }
 .tlScript.loud { -webkit-line-clamp: 8; }
 .tlEmpty { color: var(--muted); font-size: 11px; display: flex; align-items: center; height: 100%; padding-left: 8px; }
+.tlPinned { position: sticky; top: -4px; z-index: 3; background: var(--paper); padding-top: 4px; margin-top: -4px; box-shadow: 0 6px 6px -6px rgba(120, 96, 48, .25); }
 .tlGuide { position: absolute; top: 0; bottom: 6px; width: 0; border-left: 1.5px dashed rgba(34, 34, 34, .18); pointer-events: none; }
-.tlPlayhead { position: absolute; top: 0; bottom: 6px; width: 2px; background: var(--ink); pointer-events: none; }
+.tlPlayhead { z-index: 4; position: absolute; top: 0; bottom: 6px; width: 2px; background: var(--ink); pointer-events: none; }
 .tlPlayhead::before { content: ''; position: absolute; top: -2px; left: -6px; width: 14px; height: 14px; border-radius: 50%; background: inherit; }
 .app.play .tlPlayhead { background: var(--blue); }

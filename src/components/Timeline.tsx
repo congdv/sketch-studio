@@ -130,6 +130,8 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
     </div>
 
     <div className="tlLanes">
+      {/* Narration and CC stay pinned at the top while the shape rows scroll. */}
+      <div className="tlPinned">
       {/* The script is shown in the lane so it can be read aloud while the scene plays. */}
       {narration && <div className={`tlGrid tlLane ${script ? 'script' : audioFocus ? 'tall' : ''}`}>
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">🎙</span>
@@ -153,6 +155,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
             style={{ left: pct(c.start, dur), width: pct(c.end - c.start, dur) }} onPointerDown={cueDown(i)}>{c.text}</div>)}
         </div>
       </div>}
+      </div>
 
       {lanes.map(({ el, i, a, order }) => {
         const end = a.start + a.duration;
