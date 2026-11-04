@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Rhythm, addVoice, copyVoice, defaultVoice, guessRhythm, lineKey, linesToCues, parseVoice, parseVoiceLibrary, splitSentences, staleLines, syncLines, voiceFor } from '../src/engine/voice.ts';
+import { Rhythm, addVoice, copyVoice, defaultVoice, guessRhythm, lineKey, linesToCues, parseVoice, parseVoiceLibrary, readingScript, RHYTHMS, splitSentences, staleLines, syncLines, voiceFor } from '../src/engine/voice.ts';
 import type { VoiceLine } from '../src/engine/types.ts';
 
 test('splitSentences keeps each sentence with its punctuation', () => {
@@ -85,4 +85,14 @@ test('addVoice and copyVoice make new voices with fresh ids', () => {
   const copied = copyVoice(added, added.profiles[0].id);
   assert.equal(copied.profiles[2].name, 'My voice copy');
   assert.notEqual(copied.profiles[2].id, copied.profiles[0].id);
+});
+
+test('readingScript gives each rhythm a 5-12s sentence to record, and cycles', () => {
+  for (const { id } of RHYTHMS) {
+    const first = readingScript(id, 0);
+    const words = first.split(/\s+/).length;
+    assert.ok(words >= 12 && words <= 30, `${id} script has ${words} words`);
+    assert.notEqual(readingScript(id, 1), first, 'another sentence is different');
+    assert.equal(readingScript(id, 99), readingScript(id, 99 % 3));
+  }
 });

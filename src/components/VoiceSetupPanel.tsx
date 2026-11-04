@@ -3,6 +3,7 @@ import type { Rhythm, RhythmVoice, VoiceLibrary, VoiceProfile } from '../engine/
 import { RHYTHMS, addVoice, copyVoice, voiceFor } from '../engine/voice';
 import { uploadAudio } from '../store/media';
 import { Card, Stepper } from './ui';
+import { RecordDialog } from './RecordDialog';
 
 const SPEED_STEP = 0.05;
 const MIN_SPEED = 0.5;
@@ -40,15 +41,18 @@ export function VoiceSetupPanel({ library, activeId, onLibrary, onPick }: Props)
   const setRhythm = (id: Rhythm, patch: Partial<RhythmVoice>) =>
     onVoice({ ...voice, rhythms: { ...voice.rhythms, [id]: { ...voice.rhythms[id], ...patch } } });
 
-  async function upload(id: Rhythm, file: File) {
+  // Save a reference clip; a recorded one also brings its exact words.
+  async function upload(id: Rhythm, data: Blob, name: string, refText?: string) {
     setBusy(id); setError('');
     try {
-      const clip = await uploadAudio(file, file.name, 'recording', new AbortController().signal);
+      const clip = await uploadAudio(data, name, 'recording', new AbortController().signal);
       onRefDuration(clip.id, clip.duration);
-      setRhythm(id, { refId: clip.id, refName: file.name });
+      setRhythm(id, { refId: clip.id, refName: name, ...(refText !== undefined && { refText }) });
+      setRecording(null);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(null); }
   }
+  const [recording, setRecording] = useState<Rhythm | null>(null);
 
   return <>
     <div>
@@ -84,9 +88,11 @@ export function VoiceSetupPanel({ library, activeId, onLibrary, onPick }: Props)
           <audio controls src={`/api/media/audio/${v.refId}`} onLoadedMetadata={(e) => onRefDuration(v.refId!, e.currentTarget.duration * 1000)} />
           {length !== undefined && length > LONG_REFERENCE_MS && <span className="error">Over 12s: F5-TTS works best with a shorter clip.</span>}
         </div>}
-        <label className="dropZone">{busy === r.id ? 'Adding…' : v.refId ? '⤒ Replace reference clip' : '⤒ Add a reference clip'}
+        <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => setRecording(r.id)}>
+          ● {v.refId ? 'Record again' : 'Record a reference'}</button>
+        <label className="dropZone">{busy === r.id ? 'Adding…' : v.refId ? '⤒ Or replace with a file' : '⤒ Or add an audio file'}
           <input type="file" accept="audio/*" disabled={busy !== null} onChange={(e) => {
-            const file = e.target.files?.[0]; if (file) { void upload(r.id, file); } e.target.value = '';
+            const file = e.target.files?.[0]; if (file) { void upload(r.id, file, file.name); } e.target.value = '';
           }} /></label>
         <label className="field"><span className="fieldLabel">Exact words in the clip</span>
           <textarea className="textarea" rows={2} value={v.refText} placeholder="Leave empty to transcribe automatically (slower)"
@@ -97,5 +103,7 @@ export function VoiceSetupPanel({ library, activeId, onLibrary, onPick }: Props)
       </Card>;
     })}
     <div className="error" role="status">{error}</div>
+    {recording && <RecordDialog rhythm={recording} saving={busy !== null} onClose={() => setRecording(null)}
+      onUse={(clip, script) => void upload(recording, clip, `Recorded · ${recording}`, script)} />}
   </>;
 }

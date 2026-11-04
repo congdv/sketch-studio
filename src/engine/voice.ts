@@ -16,6 +16,41 @@ export const RHYTHMS: { id: RhythmName; label: string; purpose: string; example:
   { id: Rhythm.Calm, label: 'Calm', purpose: 'Complicated ideas', example: 'To understand this, we need to look at the map.', speed: 0.88 },
 ];
 
+// Sentences to read aloud as a rhythm's reference clip: about 6-10s each, in that rhythm's mood.
+const READING_SCRIPTS: Record<RhythmName, string[]> = {
+  conversational: [
+    "So here's the thing. Most maps look simple, but every line on them tells a little story about who lives where.",
+    "Okay, let's keep this easy. You've probably seen this a hundred times, but have you ever stopped to think about it?",
+    "Think of it like sharing a pizza with friends. Everyone gets a slice, but some slices are a lot bigger than others.",
+  ],
+  curious: [
+    "But wait, why would anyone draw the border right there? And what happens to the people living on the other side?",
+    "Have you ever wondered why some countries are huge and others are tiny? What decided that, and who got to choose?",
+    "So what's really going on here? Why does this one small detail change everything we thought we knew?",
+  ],
+  storytelling: [
+    "Long ago, before any of these lines existed, small groups of people crossed the land with nothing but the stars to guide them.",
+    "It all began on a cold winter morning, when a handful of leaders sat down together and signed a promise that would last for centuries.",
+    "Years passed, the towns grew into cities, and slowly the old stories were forgotten by almost everyone.",
+  ],
+  excited: [
+    "And here's the amazing part! This tiny island is bigger than you'd ever guess, and almost nobody knows about it!",
+    "Wow, look at that! In just ten years, the whole city doubled in size, and it's still growing fast!",
+    "Get ready, because this next fact is wild! Some of these borders move every single year, all by themselves!",
+  ],
+  calm: [
+    "Let's slow down and take this one step at a time. First, look at the shape of the land. Then, follow the river.",
+    "This part can feel tricky, so there's no rush. We'll look at each piece on its own, and then put them together.",
+    "Take a breath and look at the map again. Notice how each region connects to the next, like pieces of a puzzle.",
+  ],
+};
+
+// The n-th reading script for a rhythm, wrapping around so "another sentence" never runs out.
+export function readingScript(rhythm: RhythmName, n: number): string {
+  const list = READING_SCRIPTS[rhythm];
+  return list[n % list.length];
+}
+
 const DEFAULT_GAP_MS = 300;
 const MAX_GAP_MS = 3000;
 const MIN_SPEED = 0.5;
