@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
-import { bounds, type Bounds, boxBetween, elementsInBox, Corner, dragBox, locksAspect, resizeElement, resizeMany, unionBounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
+import { bounds, type Bounds, boxBetween, elementsInBox, Corner, dragBox, hasCorners, locksAspect, resizeElement, resizeMany, unionBounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
 import type { Point, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
@@ -100,6 +100,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
+    const handle = (e.target as SVGElement).closest('[data-handle]');
+    if (handle && selected !== null) {
+      handleDrag.current = { sceneKey, index: selected, point: Number(handle.getAttribute('data-handle')), element: structuredClone(elements[selected]) };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const cornerEl = (e.target as SVGElement).closest('[data-corner]');
     if (cornerEl && picked.length > 1 && onMoveMany) {
       groupResize.current = { sceneKey, corner: cornerEl.getAttribute('data-corner') as Corner, from: unionBounds(elements, picked),
@@ -110,12 +116,6 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     if (cornerEl && selected !== null) {
       const element = structuredClone(elements[selected]);
       resize.current = { sceneKey, index: selected, corner: cornerEl.getAttribute('data-corner') as Corner, from: bounds(element), element };
-      e.currentTarget.setPointerCapture(e.pointerId);
-      return;
-    }
-    const handle = (e.target as SVGElement).closest('[data-handle]');
-    if (handle && selected !== null) {
-      handleDrag.current = { sceneKey, index: selected, point: Number(handle.getAttribute('data-handle')), element: structuredClone(elements[selected]) };
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
@@ -259,11 +259,10 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
           {areaBox && <rect className="areaBox" x={areaBox.x} y={areaBox.y} width={areaBox.w} height={areaBox.h} pointerEvents="none" />}
           {pen && live.length > 1 && <polyline points={live.map((p) => p.join(',')).join(' ')} fill="none"
             stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
-          {!pen && selected !== null && shapePoints(elements[selected])?.map(([x, y], i) =>
-            <circle key={`handle-${i}`} data-handle={i} cx={x} cy={y} r={HANDLE_RADIUS_PX * unit} className="pointHandle" />)}
           {!pen && selected !== null && elements[selected] && (picked.length <= 1 || onMoveMany) && (() => {
             // Corner handles to resize the selected shape, or the box around all picked shapes.
             const multi = picked.length > 1;
+            if (!multi && !hasCorners(elements[selected])) { return null; }
             const b = multi ? unionBounds(elements, picked.filter((i) => i < elements.length)) : bounds(elements[selected]);
             const side = CORNER_PX * unit;
             const corners: [Corner, number, number][] = [[Corner.NW, b.x, b.y], [Corner.NE, b.x + b.w, b.y], [Corner.SW, b.x, b.y + b.h], [Corner.SE, b.x + b.w, b.y + b.h]];
@@ -273,6 +272,9 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
                 width={side} height={side} className="resizeHandle" style={{ cursor: CORNER_CURSOR[corner] }} />)}
             </>;
           })()}
+          {/* Point handles last, so they win over resize corners where they overlap. */}
+          {!pen && selected !== null && picked.length <= 1 && shapePoints(elements[selected])?.map(([x, y], i) =>
+            <circle key={`handle-${i}`} data-handle={i} cx={x} cy={y} r={HANDLE_RADIUS_PX * unit} className="pointHandle" />)}
           {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
             const mark = marks[i];
             if (!mark) { return null; }

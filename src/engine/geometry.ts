@@ -212,3 +212,8 @@ export function resizeMany(elements: SceneElement[], indexes: number[], from: Bo
     return resizeElement(e, b, mapped);
   });
 }
+
+// Two-point shapes are reshaped by dragging their ends; resize corners would sit on top of them.
+export function hasCorners(e: SceneElement): boolean {
+  return e.type !== 'line' && e.type !== 'arrow';
+}

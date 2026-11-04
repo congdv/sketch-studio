@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox, restyle, resizeMany, unionBounds } from '../src/engine/geometry.ts';
+import { bounds, moveElement, shapePoints, movePoint, insertPoint, removePoint, nearestSegment, Corner, dragBox, locksAspect, resizeElement, boxBetween, elementsInBox, restyle, resizeMany, unionBounds, hasCorners } from '../src/engine/geometry.ts';
 import type { SceneElement } from '../src/engine/types.ts';
 
 const shapes: SceneElement[] = [
@@ -160,4 +160,11 @@ test('restyle sets text weight only on text', () => {
   const out = restyle([text, rect], [0, 1], { weight: 700 });
   assert.equal(out[0].type === 'text' && out[0].weight, 700);
   assert.deepEqual(out[1], rect);
+});
+
+test('lines and arrows are reshaped by their end points, not resize corners', () => {
+  assert.equal(hasCorners({ type: 'arrow', from: [200, 200], to: [200, 320] }), false);
+  assert.equal(hasCorners({ type: 'line', x1: 0, y1: 0, x2: 10, y2: 10 }), false);
+  assert.equal(hasCorners({ type: 'rect', x: 0, y: 0, w: 1, h: 1 }), true);
+  assert.equal(hasCorners({ type: 'path', points: [[0, 0], [5, 5]] }), true);
 });
