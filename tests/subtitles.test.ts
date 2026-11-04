@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cueAt, moveCue, parseCues, scriptCues, toSrt } from '../src/engine/subtitles.ts';
+import { cueAt, shiftCues, moveCue, parseCues, scriptCues, snapToCue, toSrt } from '../src/engine/subtitles.ts';
 import { compileTimeline } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
@@ -76,4 +76,18 @@ test('captions take the scene caption\'s place when a scene has them', () => {
   assert.ok(!t.frame(2500).includes('Static caption'), 'also between lines');
   assert.ok(t.frame(4000).includes('Kept caption'), 'scenes without CC keep their caption');
   assert.ok(compileTimeline({ ...p, cc: false }).frame(1000).includes('Static caption'), 'CC off brings the caption back');
+});
+
+test('snapToCue pulls a time onto a nearby CC line start', () => {
+  const cues = [{ start: 1000, end: 2000, text: 'a' }, { start: 4000, end: 5000, text: 'b' }];
+  assert.equal(snapToCue(3900, cues, 200), 4000);
+  assert.equal(snapToCue(3000, cues, 200), 3000, 'too far: unchanged');
+  assert.equal(snapToCue(1100, [], 200), 1100);
+});
+
+test('shiftCues shows CC lines relative to when a component copy appears', () => {
+  const cues = [{ start: 500, end: 900, text: 'before' }, { start: 3000, end: 4000, text: 'later' }, { start: 800, end: 1500, text: 'spans' }];
+  assert.deepEqual(shiftCues(cues, 0), cues);
+  assert.deepEqual(shiftCues(cues, 1000), [{ start: 2000, end: 3000, text: 'later' }, { start: 0, end: 500, text: 'spans' }],
+    'lines over before the copy appears are dropped, a line under way starts at 0');
 });

@@ -1,4 +1,4 @@
-import type { ElementAnimation, SceneElement } from '../engine/types';
+import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
 import { AnimationPreview } from './AnimationPreview';
 import { Card, Segmented, Stepper } from './ui';
 
@@ -29,13 +29,15 @@ interface Props {
   playLabel?: string;
   // Scene length, so a new exit fits inside the scene.
   sceneMs?: number;
+  // CC lines of the scene, to start this shape exactly when a line is spoken.
+  cues?: Cue[];
 }
 
 const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n * 1000) / 1000));
 
 // How a shape comes in and what it does while it stays.
-export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay, playLabel = '▶ Play in scene', sceneMs }: Props) {
+export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay, playLabel = '▶ Play in scene', sceneMs, cues = [] }: Props) {
   const set = (patch: Partial<ElementAnimation>) => onChange({ ...a, ...patch });
   const nudge = (key: 'start' | 'duration' | 'period' | 'amount', delta: number, min: number, max: number) =>
     () => set({ [key]: clamp(a[key] + delta, min, max) });
@@ -62,6 +64,11 @@ export function MotionCard({ animation: a, custom, element, hint, onChange, onPl
       <Stepper label="Takes" value={seconds(a.duration)}
         onDec={nudge('duration', -TIME_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} onInc={nudge('duration', TIME_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} />
     </div>
+    {cues.length > 0 && <select className="select" aria-label="Start with CC line" value=""
+      onChange={(e) => { if (e.target.value) { set({ start: Number(e.target.value) }); } }}>
+      <option value="">⇥ Start with CC line…</option>
+      {cues.map((c, i) => <option key={i} value={c.start}>{seconds(c.start)} · {c.text}</option>)}
+    </select>}
     <span className="hint">While it stays</span>
     <Segmented label="Loop motion" value={a.motion} onChange={(motion) => set({ motion })}
       options={MOTIONS.map((v) => ({ value: v, label: v }))} />

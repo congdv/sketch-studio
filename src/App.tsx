@@ -24,7 +24,8 @@ import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
 import { groupMembers, groupName, groupParts, ungroupParts } from './engine/groups';
 import { useComponentPlay } from './components/useComponentPlay';
-import type { DrawingComponent, Point } from './engine/types';
+import type { Cue, DrawingComponent, Point } from './engine/types';
+import { shiftCues } from './engine/subtitles';
 import { Mode, Tool } from './components/tool';
 import { Header } from './components/Header';
 import { ToolRail } from './components/ToolRail';
@@ -129,12 +130,17 @@ export default function App({ studio }: { studio: Studio }) {
     updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex ? scene : s) });
   }
 
-  function openComponent(c: DrawingComponent) {
+  // cues: the scene's CC lines shifted to the copy's start, shown as a timing guide only.
+  function openComponent(c: DrawingComponent, cues: Cue[] = []) {
     if (!draft) { returnScene.current = sceneIndex; returnTool.current = tool; }
     playback.stop();
     setPreviewing(false); setSelected(null); setSceneIndex(0); setTool(Tool.Select);
     setSaveError('');
-    setDraft({ id: c.id, name: c.name, size: c.size, componentAnimation:c.animation, scenes: [{ caption: '', elements: structuredClone(c.elements) }] });
+    // The CC guide is not drawn on the canvas (cc off) and never saved with the component.
+    const parts: Scene = { caption: '', elements: structuredClone(c.elements), ...(cues.length ? { subtitles: cues } : {}) };
+    const lastLine = Math.max(0, ...cues.map((q) => q.end));
+    setDraft({ id: c.id, name: c.name, size: c.size, componentAnimation:c.animation, cc: false,
+      scenes: [lastLine > sceneDuration(parts) ? { ...parts, duration: lastLine } : parts] });
   }
 
   // Step back or forward through the open project's (or component's) edits.
@@ -474,10 +480,11 @@ export default function App({ studio }: { studio: Studio }) {
     onDeselect={() => setSelected(null)}
     onEditComponent={draft ? undefined : (id) => {
       const c = components.find((item) => item.id === id);
-      if (c) { openComponent(c); }
+      if (c) { openComponent(c, shiftCues(scene.subtitles ?? [], animations[selected].start)); }
     }}
     insideCount={draft ? 0 : shapesInside(sceneElements, selected).length}
     sceneMs={draft ? undefined : sceneDuration(scene)}
+    cues={scene.subtitles}
     onMakeComponent={draft ? undefined : () => {
       const inside = shapesInside(sceneElements, selected);
       const text = [selected, ...inside].map((i) => sceneElements[i]).find((e) => e.type === 'text');
@@ -621,11 +628,11 @@ export default function App({ studio }: { studio: Studio }) {
         <div className="error" role="status">{playback.error}</div>
       </aside>
 
-      {!draft && <Timeline scenes={playback.timeline.scenes} sceneIndex={sceneIndex} time={playback.time}
-        playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={project.music}
+      <Timeline scenes={playback.timeline.scenes} sceneIndex={sceneIndex} time={playback.time}
+        playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={draft ? undefined : project.music}
         onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
-        onRetime={retimeElement} onScene={goScene} onAddScene={addScene} onAudio={() => pickTool(Tool.Sound)}
-        onCues={(subtitles) => updateScene({ ...scene, subtitles })} />}
+        onRetime={retimeElement} onScene={goScene} onAddScene={draft ? undefined : addScene} onAudio={() => { if (!draft) { pickTool(Tool.Sound); } }} narration={!draft}
+        onCues={(subtitles) => updateScene({ ...scene, subtitles })} />
     </div>
   );
 }

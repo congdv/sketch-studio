@@ -1,6 +1,6 @@
 import type { PointerEvent } from 'react';
 import type { BackgroundMusic, Cue, Scene } from '../engine/types';
-import { moveCue } from '../engine/subtitles';
+import { moveCue, snapToCue } from '../engine/subtitles';
 import { elementAnimations, elementOrder } from '../engine/timeline';
 import { shapeGlyph, shapeName } from './shapeLabel';
 
@@ -9,6 +9,8 @@ const LONG_SCENE_MS = 16000;
 const LABEL_MIN_FRACTION = 0.09;
 const LANE_LABEL_PX = 216;
 const LANE_GUTTER_PX = 232;
+// Bars snap to a CC line start within this share of the scene length.
+const SNAP_FRACTION = 0.02;
 
 export interface TimelineScene { scene: Scene; offset: number; duration: number }
 
@@ -24,7 +26,10 @@ interface Props {
   onScrub: (time: number) => void;
   onRetime: (index: number, startMs: number) => void;
   onScene: (index: number) => void;
-  onAddScene: () => void;
+  // Missing in the component editor, which has a single scene.
+  onAddScene?: () => void;
+  // Off in the component editor, which has no narration.
+  narration?: boolean;
   onAudio: () => void;
   onCues: (cues: Cue[]) => void;
 }
@@ -52,7 +57,7 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 //   CC Captions    [line][line][line]
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
-export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues }: Props) {
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues, narration = true }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
   const inScene = time >= entry.offset && time <= entry.offset + dur;
@@ -76,7 +81,8 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
       onSelect(index);
       const lane = e.currentTarget.parentElement!;
       const f0 = fraction(e, lane);
-      track((ev) => onRetime(index, start + (fraction(ev, lane) - f0) * dur));
+      const cueList = entry.scene.subtitles ?? [];
+      track((ev) => onRetime(index, snapToCue(start + (fraction(ev, lane) - f0) * dur, cueList, dur * SNAP_FRACTION)));
     };
   }
 
@@ -114,7 +120,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
           style={{ flex: s.duration }} title={s.scene.title || `Scene ${i + 1}`} onClick={() => onScene(i)}>
           <b>{i + 1}</b><span>{s.scene.title || s.scene.caption}</span>{s.scene.audio && <span className="mic">🎙</span>}
         </button>)}
-        <button type="button" className="tlAdd" title="Add scene" onClick={onAddScene}>+</button>
+        {onAddScene && <button type="button" className="tlAdd" title="Add scene" onClick={onAddScene}>+</button>}
       </div>
     </div>
 
@@ -125,7 +131,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
 
     <div className="tlLanes">
       {/* The script is shown in the lane so it can be read aloud while the scene plays. */}
-      <div className={`tlGrid tlLane ${script ? 'script' : audioFocus ? 'tall' : ''}`}>
+      {narration && <div className={`tlGrid tlLane ${script ? 'script' : audioFocus ? 'tall' : ''}`}>
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">🎙</span>
           <span className="name">{audio ? `Narration · ${secs(audio.duration)}s` : 'Narration'}</span></button>
         <div className="tlTrack" onPointerDown={scrubDown}>
@@ -138,7 +144,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
                 onPointerDown={(e) => { e.stopPropagation(); onAudio(); }}>{audio.name}</div>
               : <div className="tlEmpty">No narration yet · click to write the script</div>}
         </div>
-      </div>
+      </div>}
 
       {cues.length > 0 && <div className="tlGrid tlLane">
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">CC</span><span className="name">Captions · {cues.length} lines</span></button>
@@ -177,6 +183,9 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
         </div>
       </div>}
 
+      {/* Where each CC line starts, to line shapes up with what is said. */}
+      {cues.map((c, i) => <div key={i} className="tlGuide" title={c.text}
+        style={{ left: `calc(${LANE_LABEL_PX}px + (100% - ${LANE_GUTTER_PX}px) * ${dur ? c.start / dur : 0})` }} />)}
       <div className="tlPlayhead" style={{ left: `calc(${LANE_LABEL_PX}px + (100% - ${LANE_GUTTER_PX}px) * ${dur ? t / dur : 0})` }} />
     </div>
   </section>;

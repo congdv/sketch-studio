@@ -1,6 +1,6 @@
 import { bounds, moveElement } from '../engine/geometry';
 import { NO_COLOR } from '../engine/palette';
-import type { ElementAnimation, SceneElement } from '../engine/types';
+import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { MotionCard } from './MotionCard';
 import { DEFAULT_WEIGHT, TEXT_WEIGHTS, shapeGlyph, shapeKind, shapeName } from './shapeLabel';
@@ -24,6 +24,7 @@ interface Props {
   onMakeComponent?: () => void;
   insideCount?: number;
   sceneMs?: number;
+  cues?: Cue[];
   onPlay?: () => void;
 }
 
@@ -37,7 +38,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs }: Props) {
+export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -101,7 +102,7 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
       {POINT_TYPES.has(element.type) && <span className="hint">Drag a point to reshape. Double-click the line to add a point, a point to remove it.</span>}
     </Card>
 
-    <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay} sceneMs={sceneMs}
+    <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay} sceneMs={sceneMs} cues={cues}
       onChange={(next) => onChange({ ...element, animation: next })} />
 
     <div className="btnRow">

@@ -77,3 +77,15 @@ export function toSrt(project: Project): string {
   }
   return lines.join('\n');
 }
+
+// Snap a time onto the nearest CC line start within `tolerance` ms.
+export function snapToCue(ms: number, cues: Cue[], tolerance: number): number {
+  const near = cues.map((c) => c.start).filter((t) => Math.abs(t - ms) <= tolerance)
+    .sort((a, b) => Math.abs(a - ms) - Math.abs(b - ms))[0];
+  return near ?? ms;
+}
+
+// CC lines as times counted from `offset` (e.g. when a component copy appears).
+export function shiftCues(cues: Cue[], offset: number): Cue[] {
+  return cues.filter((c) => c.end > offset).map((c) => ({ start: Math.max(0, c.start - offset), end: c.end - offset, text: c.text }));
+}

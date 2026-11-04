@@ -58,13 +58,15 @@ function shapePainter(e: ShapeElement, seed: number): Painter {
     :`stroke-dasharray="${p.length}" stroke-dashoffset="${p.length*(1-progress)}"`}/>`).join('');
 }
 
-function elementPainter(e: SceneElement, seed: number, animation: ElementAnimation): (time:number)=>string {
+function elementPainter(e: SceneElement, seed: number, animation: ElementAnimation, sceneMs = Infinity): (time:number)=>string {
   let paint:Painter;
   if(e.type==='group') {
     const children=e.elements.map((child,i)=>({child,paint:shapePainter(child,seed+i+1),animated:child.animation?elementPainter(child,seed+i+1,child.animation):null}));
-    // Parts with their own timing play inside the copy's entrance, squeezed if they run longer.
+    // Parts with their own timing keep it (e.g. lined up with CC lines), squeezed only
+    // when they would run past the end of the scene.
     const span=Math.max(0,...e.elements.map(c=>c.animation?c.animation.start+c.animation.duration:0));
-    const squeeze=span>animation.duration?span/animation.duration:1;
+    const room=Math.max(1,sceneMs-animation.start);
+    const squeeze=span>room?span/room:1;
     paint=(p,time)=>`<g transform="translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})">${children.map(({paint,animated},i)=>animated?animated((time-animation.start)*squeeze):paint(animation.entrance==='draw'?clamp(p*children.length-i):1,0)).join('')}</g>`;
   } else {paint=shapePainter(e,seed);}
   const b=bounds(e);const cx=b.x+b.w/2;const cy=b.y+b.h/2;
@@ -183,7 +185,7 @@ export function compileTimeline(project: Project) {
   const scenes=project.scenes.map((s,index)=>{
     const duration=sceneDuration(s);const offset=start;start+=duration;
     const fallback=fallbackAnimations(s,duration);
-    const painters=s.elements.map((e,i)=>elementPainter(e,1+index*10000+i*300,e.animation??fallback[i]));
+    const painters=s.elements.map((e,i)=>elementPainter(e,1+index*10000+i*300,e.animation??fallback[i],duration));
     return {scene:s,index,offset,duration,painters};
   });
   const locate=(time:number)=>{
