@@ -41,6 +41,8 @@ interface Props {
   marks: OrderMark[];
   badgeMode: BadgeMode;
   pen: PenStyle | null;
+  // Set while the Fill tool is on: a click fills the area around it.
+  onFillAt?: (point: Point) => void;
   onStroke: (points: Point[]) => void;
   onSelect: (index: number | null, additive?: boolean, exact?: boolean) => void;
   // Members of an element's group (just itself when ungrouped).
@@ -56,7 +58,7 @@ interface Props {
   onPickArea?: (indexes: number[], additive: boolean) => void;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany, groupOf }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onFillAt, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany, groupOf }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
   const [unit, setUnit] = useState(1);
@@ -96,6 +98,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
 
   function start(e: PointerEvent<SVGSVGElement>) {
     if (e.button !== 0) { return; }
+    if (onFillAt) { onFillAt(point(e)); return; }
     if (pen) {
       stroke.current = [point(e)];
       setLive(stroke.current);
@@ -192,7 +195,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     <div className="canvas" style={{ aspectRatio: ratio }}>
       <svg ref={svgRef} className="stage" aria-label="Scene preview" />
       {editing && (
-        <svg className={pen ? "canvasOverlay penActive" : "canvasOverlay"} viewBox={`0 0 ${size[0]} ${size[1]}`}
+        <svg className={pen || onFillAt ? "canvasOverlay penActive" : "canvasOverlay"} viewBox={`0 0 ${size[0]} ${size[1]}`}
           onDragOver={(e) => {
             if (!onDropComponent || !e.dataTransfer.types.includes(COMPONENT_DRAG)) { return; }
             e.preventDefault(); e.dataTransfer.dropEffect = 'copy';

@@ -28,12 +28,19 @@ export interface BackgroundMusic extends SceneAudio {
   fadeOut: number;
 }
 
+// rough.js fill patterns; undefined means solid.
+export type FillStyle = 'hachure' | 'solid' | 'zigzag' | 'cross-hatch' | 'dots' | 'dashed' | 'zigzag-line';
+
 interface Style {
   animation?: ElementAnimation;
   // Parts with the same group name are selected and edited together.
   group?: string;
   stroke?: string;
   fill?: string;
+  fillStyle?: FillStyle;
+  // Hatch line direction (degrees) and spacing.
+  hachureAngle?: number;
+  hachureGap?: number;
   width?: number;
   rough?: number;
 }

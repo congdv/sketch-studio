@@ -4,6 +4,10 @@ import { ProjectMenu } from "./components/ProjectMenu";
 import { StageView } from "./components/StageView";
 import { BadgeMode } from "./components/badgeMode";
 import { PenPanel } from "./components/PenPanel";
+import { FillPanel } from "./components/FillPanel";
+import type { Pattern } from "./components/FillPattern";
+import { regionAt } from "./engine/region";
+import { DEFAULT_ANGLE, DEFAULT_GAP, FillStyle } from "./engine/hatch";
 import { strokeToPath } from "./engine/stroke";
 import { appendTimed, appearTogether, elementAnimations, elementOrder, fitScene, retime, sceneDuration } from "./engine/timeline";
 import { moveElement, restyle } from './engine/geometry';
@@ -18,7 +22,7 @@ import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { componentUses, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
+import { componentUses, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
 import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
@@ -73,6 +77,9 @@ export default function App({ studio }: { studio: Studio }) {
   const [badgeMode, setBadgeMode] = useState<BadgeMode>(BadgeMode.Order);
   const [penColor, setPenColor] = useState('ink');
   const [penWidth, setPenWidth] = useState(DEFAULT_PEN_WIDTH);
+  const [fillColor, setFillColor] = useState('red');
+  const [fillPattern, setFillPattern] = useState<Pattern>({ fillStyle: FillStyle.Hachure, hachureAngle: DEFAULT_ANGLE, hachureGap: DEFAULT_GAP });
+  const [fillError, setFillError] = useState('');
   const [lastStroke, setLastStroke] = useState<{ key: string; index: number } | null>(null);
   const returnScene = useRef(0);
   const returnTool = useRef<Tool>(Tool.Select);
@@ -107,6 +114,7 @@ export default function App({ studio }: { studio: Studio }) {
 
   const mode: Mode = recording ? Mode.Record : draft ? Mode.Component : previewing || playback.active ? Mode.Play : Mode.Edit;
   const penOn = tool === Tool.Pen && (mode === Mode.Edit || mode === Mode.Component);
+  const fillOn = tool === Tool.Fill && (mode === Mode.Edit || mode === Mode.Component);
 
   // Every change is written to studio-data/ on disk.
   useEffect(() => saver.projects(projects), [saver, projects]);
@@ -365,6 +373,17 @@ export default function App({ studio }: { studio: Studio }) {
     setLastStroke({ key: sceneKey, index });
   }
 
+  // Paint bucket: fill the closed area around the click with its own shape.
+  function addFill(point: Point) {
+    const scene = project.scenes[sceneIndex];
+    const area = regionAt(sceneParts(scene.elements), point, project.size);
+    if (!area) { setFillError("That area isn't closed. Click inside a shape whose outline meets up."); return; }
+    setFillError('');
+    const index = scene.elements.length;
+    updateScene(appendTimed(scene, { type: 'polygon', points: area, stroke: 'none', fill: fillColor, ...fillPattern }));
+    setLastStroke({ key: sceneKey, index });
+  }
+
   function undoStroke() {
     if (!canUndoStroke || !lastStroke) { return; }
     const scene = project.scenes[sceneIndex];
@@ -439,7 +458,7 @@ export default function App({ studio }: { studio: Studio }) {
       if (e.key === "Escape") {
         if (recording) { stopRecord(); return; }
         if (mode === Mode.Play) { backToEdit(); return; }
-        if (tool === Tool.Pen) { setTool(Tool.Select); }
+        if (tool === Tool.Pen || tool === Tool.Fill) { setTool(Tool.Select); }
         return;
       }
       if (e.key === " ") {
@@ -453,6 +472,7 @@ export default function App({ studio }: { studio: Studio }) {
       if (draft) {
         if (e.key === 'v') { setTool(Tool.Select); }
         if (e.key === 'p') { setTool(Tool.Pen); }
+        if (e.key === 'f') { setTool(Tool.Fill); }
         return;
       }
       if (e.key === "ArrowRight") { goScene(sceneIndex + 1); return; }
@@ -461,6 +481,7 @@ export default function App({ studio }: { studio: Studio }) {
       if (mode !== Mode.Edit) { return; }
       if (e.key === 'v') { pickTool(Tool.Select); }
       if (e.key === 'p') { pickTool(Tool.Pen); }
+      if (e.key === 'f') { pickTool(Tool.Fill); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -561,7 +582,7 @@ export default function App({ studio }: { studio: Studio }) {
       <main className="stageArea" onClick={mode === Mode.Play ? backToEdit : undefined}>
         <div className="banner"><span className={banner.loud ? 'loud' : ''}>{banner.text}</span></div>
         <StageView ratio={ratio} onReady={onReady} size={project.size}
-          sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke}
+          sceneKey={sceneKey} pen={penOn ? { color: penColor, width: penWidth } : null} onStroke={addStroke} onFillAt={fillOn ? addFill : undefined}
           elements={sceneElements} selected={selected} picked={picked}
           captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle} onPickArea={pickArea} onMoveMany={moveMany}
           groupOf={(i) => groupMembers(sceneElements, i)}
@@ -630,6 +651,9 @@ export default function App({ studio }: { studio: Studio }) {
             onPick={(voiceId) => updateProject({ ...project, voiceId })} />
           <div className="error" role="status">{voiceError}</div>
         </div>}
+
+        {fillOn && <FillPanel color={fillColor} pattern={fillPattern} error={fillError} canUndo={canUndoStroke}
+          onColor={setFillColor} onPattern={(patch) => setFillPattern({ ...fillPattern, ...patch })} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}
 
         {penOn && <PenPanel color={penColor} width={penWidth} canUndo={canUndoStroke}
           onColor={setPenColor} onWidth={setPenWidth} onUndo={undoStroke} onDone={() => setTool(Tool.Select)} />}

@@ -18,6 +18,8 @@ export function shapeKind(type: Kind): string { return KINDS[type]; }
 export function shapeName(el: SceneElement): string {
   if (el.type === 'text') { return el.text || 'Text'; }
   if (el.type === 'group') { return el.name; }
+  // Fill tool shapes: an outline-less polygon.
+  if (el.type === 'polygon' && el.stroke === 'none') { return 'Fill'; }
   return KINDS[el.type];
 }
 

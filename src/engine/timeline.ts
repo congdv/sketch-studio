@@ -8,6 +8,7 @@ import { resolveColor } from './palette.ts';
 import { animationTiming } from './timing.ts';
 import { cueAt } from './subtitles.ts';
 import { captionSvg } from './caption.ts';
+import { fillOptions } from './hatch.ts';
 
 const PAPER = '#f8f5ea';
 export const DEFAULT_ANIMATION: ElementAnimation = { entrance:'draw',start:0,duration:1000,motion:'none',amount:3,period:2400 };
@@ -39,7 +40,7 @@ function shapePainter(e: ShapeElement, seed: number): Painter {
     return p=>`<g opacity="${p}">${text}</g>`;
   }
   const g=(rough as unknown as {generator:()=>RoughGenerator}).generator();
-  const opts: Options={seed,stroke:resolveColor(e.stroke,'#222'),fill:resolveColor(e.fill),fillStyle:'solid',strokeWidth:e.width??3,roughness:e.rough??1.2};
+  const opts: Options={seed,stroke:resolveColor(e.stroke,'#222'),fill:resolveColor(e.fill),...fillOptions(e),strokeWidth:e.width??3,roughness:e.rough??1.2};
   let drawings;
   switch(e.type){
     case 'rect':drawings=[g.rectangle(e.x,e.y,e.w,e.h,opts)];break;

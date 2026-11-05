@@ -118,3 +118,11 @@ test('replaceParts swaps picked parts for a new drawing fitted into their spot',
   assert.deepEqual(bounds(next[1]), { x: 150, y: 100, w: 100, h: 100 }, 'fitted and centred, proportions kept');
   assert.equal(next[2].type, 'line');
 });
+
+test('component parts keep their fill style, angle and gap', () => {
+  const c = parseComponent({ id: 'f', name: 'F', size: [100, 100], elements: [
+    { type: 'rect', x: 0, y: 0, w: 50, h: 50, fill: 'red', fillStyle: 'cross-hatch', hachureAngle: 30, hachureGap: 6 }] });
+  const part = c.elements[0] as { fillStyle?: string; hachureAngle?: number; hachureGap?: number };
+  assert.deepEqual([part.fillStyle, part.hachureAngle, part.hachureGap], ['cross-hatch', 30, 6]);
+  assert.throws(() => parseComponent({ id: 'f', name: 'F', size: [1, 1], elements: [{ type: 'rect', x: 0, y: 0, w: 1, h: 1, fillStyle: 'paint' }] }), /fill style/i);
+});

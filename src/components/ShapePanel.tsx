@@ -3,6 +3,7 @@ import { NO_COLOR } from '../engine/palette';
 import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { MotionCard } from './MotionCard';
+import { FillPattern } from './FillPattern';
 import { DEFAULT_WEIGHT, TEXT_WEIGHTS, shapeGlyph, shapeKind, shapeName } from './shapeLabel';
 import { Card, Segmented, Swatches } from './ui';
 
@@ -97,6 +98,7 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
         {FILL_TYPES.has(element.type) && <>
           <span className="hint">Fill · {element.fill ?? NO_COLOR}</span>
           <Swatches label="Fill colour" allowNone value={element.fill ?? NO_COLOR} onChange={(fill) => onChange({ ...element, fill })} />
+          {(element.fill ?? NO_COLOR) !== NO_COLOR && <FillPattern value={element} onChange={(patch) => onChange({ ...element, ...patch })} />}
         </>}
       </>}
       {POINT_TYPES.has(element.type) && <span className="hint">Drag a point to reshape. Double-click the line to add a point, a point to remove it.</span>}

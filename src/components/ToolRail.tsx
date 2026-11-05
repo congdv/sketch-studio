@@ -10,13 +10,14 @@ const FLYOUT_TOP = '170px';
 const SCENE_TOOLS: { tool: Tool; glyph: string; label: string; key?: string }[] = [
   { tool: Tool.Select, glyph: '↖', label: 'Select', key: 'V' },
   { tool: Tool.Pen, glyph: '✎', label: 'Pen', key: 'P' },
+  { tool: Tool.Fill, glyph: '🪣', label: 'Fill', key: 'F' },
   { tool: Tool.Lesson, glyph: '✦', label: 'AI' },
   { tool: Tool.Library, glyph: '❖', label: 'Library' },
   { tool: Tool.Sound, glyph: '♪', label: 'Sound' },
   { tool: Tool.Voice, glyph: '🎙', label: 'Voice' },
   { tool: Tool.Export, glyph: '⤓', label: 'Export' },
 ];
-const COMPONENT_TOOLS = new Set<Tool>([Tool.Select, Tool.Pen, Tool.Library]);
+const COMPONENT_TOOLS = new Set<Tool>([Tool.Select, Tool.Pen, Tool.Fill, Tool.Library]);
 
 interface Props {
   tool: Tool;

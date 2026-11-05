@@ -1,6 +1,7 @@
 import type { Options } from "roughjs/bin/core";
 import type { RoughSVG } from "roughjs/bin/svg";
 import { NO_COLOR, PALETTE, resolveColor } from "./palette";
+import { fillOptions } from "./hatch";
 import type { ArrowEl, SceneElement, TextEl } from "./types";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -39,7 +40,7 @@ function roughOpts(e: Styled): Options {
     stroke: resolveColor(e.stroke, PALETTE.ink),
     strokeWidth: e.width ?? DEFAULT_WIDTH,
     roughness: e.rough ?? DEFAULT_ROUGH,
-    ...(hasFill ? { fill, fillStyle: "solid" } : {}),
+    ...(hasFill ? { fill, ...fillOptions(e) } : {}),
   };
 }
 

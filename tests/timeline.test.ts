@@ -204,3 +204,15 @@ test('fitScene trims the scene to when its last shape, CC line or voice finishes
   assert.equal(fitScene(voiced).duration, 7800, 'never cuts the voice, rounded up');
   assert.equal(fitScene({ duration: 9000, caption: '', elements: [] }).duration, 1000, 'empty scenes keep a minimum');
 });
+
+test('a hachure fill is drawn as traced lines in its own colour', () => {
+  const hatched: Project = { id:'h',name:'H',size:[400,400],paper:'plain',scenes:[{duration:1000,caption:'',elements:[
+    {type:'polygon',points:[[50,50],[250,50],[250,250],[50,250]],stroke:'none',fill:'#d6454f',fillStyle:'hachure',hachureAngle:-41,hachureGap:10,
+      animation:{entrance:'draw',start:0,duration:1000,motion:'none',amount:3,period:2000}}]}]};
+  const t=compileTimeline(hatched);
+  const lines=(svg:string)=>[...svg.matchAll(/<path d="[^"]*" stroke="#d6454f"[^>]*stroke-dashoffset="([\d.]+)"/g)].map(m=>Number(m[1]));
+  assert.ok(lines(t.frame(1000)).length>0, 'hatch lines are stroke paths');
+  assert.ok(lines(t.frame(1000)).every(o=>o===0), 'fully drawn at the end');
+  assert.ok(lines(t.frame(0)).every(o=>o>0), 'nothing drawn at the start');
+  assert.ok(!t.frame(1000).includes('fill="#d6454f"'), 'not a solid block');
+});

@@ -2,6 +2,7 @@ import type { DrawingComponent, GroupEl, Point, Project, Scene, SceneElement, Sh
 import { bounds, moveElement, resizeElement, type Bounds } from './geometry.ts';
 import { elementAnimations } from './timeline.ts';
 import { parseAnimation } from './animation.ts';
+import { MAX_GAP, MIN_GAP, isFillStyle } from './hatch.ts';
 
 const MAX_ELEMENTS = 200;
 const MAX_DIMENSION = 4000;
@@ -30,6 +31,16 @@ function point(value: unknown): Point {
   return [number(value[0], 'x'), number(value[1], 'y')];
 }
 
+// Optional fill pattern fields of a part.
+function fillPattern(e: Record<string, unknown>) {
+  if (e.fillStyle !== undefined && !isFillStyle(e.fillStyle)) { throw new Error('Unknown fill style'); }
+  return {
+    ...(e.fillStyle !== undefined ? { fillStyle: e.fillStyle } : {}),
+    ...(e.hachureAngle !== undefined ? { hachureAngle: number(e.hachureAngle, 'Hatch angle', -360, 360) } : {}),
+    ...(e.hachureGap !== undefined ? { hachureGap: number(e.hachureGap, 'Hatch gap', MIN_GAP, MAX_GAP) } : {}),
+  };
+}
+
 function shape(value: unknown): ShapeElement {
   const e = record(value);
   const animation=parseAnimation(e.animation);
@@ -49,6 +60,7 @@ function shape(value: unknown): ShapeElement {
     ...(e.fill !== undefined ? { fill: text(e.fill, 'Fill') } : {}),
     ...(e.width !== undefined ? { width: number(e.width, 'Stroke width', 0, 100) } : {}),
     ...(e.rough !== undefined ? { rough: number(e.rough, 'Roughness', 0, 10) } : {}),
+    ...fillPattern(e),
   };
   switch (e.type) {
     case 'rect': return { ...style, type: 'rect', x: n('x'), y: n('y'), w: positive('w'), h: positive('h') };
@@ -121,7 +133,7 @@ function flatten(g: GroupEl): ShapeElement[] {
       case 'rect': {
         if (!turned) { const [x, y] = map([part.x, part.y]); return { ...part, ...width(part.width), x, y, w: part.w * g.scale, h: part.h * g.scale }; }
         const corners: Point[] = [[part.x, part.y], [part.x + part.w, part.y], [part.x + part.w, part.y + part.h], [part.x, part.y + part.h]];
-        return { type: 'polygon', stroke: part.stroke, fill: part.fill, rough: part.rough, ...width(part.width), points: corners.map(map) };
+        return { type: 'polygon', stroke: part.stroke, fill: part.fill, fillStyle: part.fillStyle, hachureAngle: part.hachureAngle, hachureGap: part.hachureGap, rough: part.rough, ...width(part.width), points: corners.map(map) };
       }
       case 'ellipse': {
         if (!turned) { const [cx, cy] = map([part.cx, part.cy]); return { ...part, ...width(part.width), cx, cy, w: part.w * g.scale, h: part.h * g.scale }; }
@@ -129,10 +141,15 @@ function flatten(g: GroupEl): ShapeElement[] {
           const a = i / CIRCLE_POINTS * Math.PI * 2;
           return [part.cx + part.w / 2 * Math.cos(a), part.cy + part.h / 2 * Math.sin(a)] as Point;
         });
-        return { type: 'polygon', stroke: part.stroke, fill: part.fill, rough: part.rough, ...width(part.width), points: ring.map(map) };
+        return { type: 'polygon', stroke: part.stroke, fill: part.fill, fillStyle: part.fillStyle, hachureAngle: part.hachureAngle, hachureGap: part.hachureGap, rough: part.rough, ...width(part.width), points: ring.map(map) };
       }
     }
   });
+}
+
+// Every shape in a scene as plain parts in scene coordinates (placed components opened up).
+export function sceneParts(elements: SceneElement[]): ShapeElement[] {
+  return elements.flatMap((e) => e.type === 'group' ? flatten(e) : [e]);
 }
 
 // Group picked scene elements into one new component, placed where they were.
