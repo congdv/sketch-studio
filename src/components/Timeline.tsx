@@ -29,6 +29,8 @@ interface Props {
   onScene: (index: number) => void;
   // Missing in the component editor, which has a single scene.
   onAddScene?: () => void;
+  // Opens the AI panel to write a new scene that fits the video.
+  onAiScene?: () => void;
   // Off in the component editor, which has no narration.
   narration?: boolean;
   onAudio: () => void;
@@ -63,7 +65,7 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 //   CC Captions    [line][line][line]
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
-export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect, onFit }: Props) {
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAiScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect, onFit }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
   const inScene = time >= entry.offset && time <= entry.offset + dur;
@@ -138,6 +140,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
           <b>{i + 1}</b><span>{s.scene.title || s.scene.caption}</span>{s.scene.audio && <span className="mic"><MicIcon /></span>}
         </button>)}
         {onAddScene && <button type="button" className="tlAdd" title="Add scene" onClick={onAddScene}>+</button>}
+        {onAiScene && <button type="button" className="tlAdd" title="Add a scene with AI" onClick={onAiScene}>✦</button>}
       </div>
     </div>
 

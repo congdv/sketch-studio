@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { agentStatus, generate, generateScript, generateSketch } from './agents.ts';
+import { agentStatus, generate, generateScene, generateScript, generateSketch } from './agents.ts';
 
 // POST routes: path -> job runner and the response field it fills.
 const ROUTES: Record<string, { run: (body: unknown, signal: AbortSignal) => Promise<unknown>; field: string }> = {
   '/api/agents/generate': { run: generate, field: 'component' },
   '/api/agents/script': { run: generateScript, field: 'script' },
   '/api/agents/sketch': { run: generateSketch, field: 'drawings' },
+  '/api/agents/scene': { run: generateScene, field: 'scene' },
 };
 
 // Sketch requests carry the component library.

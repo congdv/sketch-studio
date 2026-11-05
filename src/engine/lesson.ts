@@ -1,4 +1,4 @@
-import type { DrawingComponent, ElementAnimation, Project, SceneElement } from './types.ts';
+import type { DrawingComponent, ElementAnimation, Project, Scene, SceneElement } from './types.ts';
 import { parseComponent, placeComponent } from './components.ts';
 import { DEFAULT_ANIMATION, sceneDuration } from './timeline.ts';
 
@@ -28,18 +28,18 @@ function text(value: unknown, name: string): string {
   return value;
 }
 
-function scenes(value: unknown): unknown[] {
-  if (!Array.isArray(value) || !value.length || value.length > MAX_SCENES) {
-    throw new Error(`Lesson needs 1–${MAX_SCENES} scenes`);
+function scenes(value: unknown, max = MAX_SCENES): unknown[] {
+  if (!Array.isArray(value) || !value.length || value.length > max) {
+    throw new Error(`Lesson needs 1–${max} scenes`);
   }
   return value;
 }
 
-export function parseScript(value: unknown): LessonScript {
+export function parseScript(value: unknown, maxScenes = MAX_SCENES): LessonScript {
   const s = record(value, 'Script');
   return {
     name: text(s.name, 'Name'),
-    scenes: scenes(s.scenes).map((raw, i) => {
+    scenes: scenes(s.scenes, maxScenes).map((raw, i) => {
       const scene = record(raw, `Scene ${i + 1}`);
       const seconds = typeof scene.duration === 'number' && Number.isFinite(scene.duration) ? scene.duration : 0;
       return {
@@ -120,4 +120,17 @@ export function applySketch(project: Project, drawings: SceneElement[][]): Proje
     throw new Error(`Drawings cover ${drawings.length} scenes but the project has ${project.scenes.length}. Sketch again.`);
   }
   return { ...project, scenes: project.scenes.map((s, i) => ({ ...s, elements: drawings[i] })) };
+}
+
+// Add one scene at a position (0 = first). Other scenes stay as they are.
+export function insertScene(project: Project, at: number, words: ScriptScene, elements: SceneElement[] = []): Project {
+  const scene: Scene = { title: words.title, caption: words.caption, narration: words.narration,
+    duration: Math.round(words.duration * MS_PER_SECOND), elements };
+  return { ...project, scenes: [...project.scenes.slice(0, at), scene, ...project.scenes.slice(at)] };
+}
+
+// Delete one scene. A project always keeps at least one.
+export function removeScene(project: Project, index: number): Project {
+  if (project.scenes.length < 2) { throw new Error("Can't delete the last scene"); }
+  return { ...project, scenes: project.scenes.filter((_, i) => i !== index) };
 }

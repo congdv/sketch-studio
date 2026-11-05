@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyScript, applySketch, parseScript, parseSketch, scriptOf } from '../src/engine/lesson.ts';
+import { applyScript, applySketch, insertScene, parseScript, parseSketch, removeScene, scriptOf } from '../src/engine/lesson.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const scene = (over: object = {}) => ({ title: 'Intro', caption: 'Hello', narration: 'Hi there', duration: 8, ...over });
@@ -88,4 +88,24 @@ test('parseSketch places library components by name', () => {
   assert.deepEqual([el.x, el.y, el.scale], [300, 200, 1.5]);
   assert.throws(() => parseSketch(script, { scenes: [{ elements: [
     { shape: { type: 'component', name: 'Tulip', x: 0, y: 0, scale: 1 }, ...timing }] }] }, [poppy]), /Tulip/);
+});
+
+const three = (): Project => ({ id: 'p', name: 'P', size: [744, 860], paper: 'plain', scenes: ['A', 'B', 'C'].map((t) => ({ title: t, caption: t, elements: [] })) });
+
+test('insertScene puts a new scene at the start, middle or end', () => {
+  const words = scene({ title: 'New', duration: 9.5 });
+  assert.deepEqual(insertScene(three(), 0, words).scenes.map((s) => s.title), ['New', 'A', 'B', 'C']);
+  const mid = insertScene(three(), 2, words, [{ type: 'text', x: 1, y: 2, text: 'x' }]);
+  assert.deepEqual(mid.scenes.map((s) => s.title), ['A', 'B', 'New', 'C']);
+  assert.equal(mid.scenes[2].duration, 9500, 'seconds become ms');
+  assert.equal(mid.scenes[2].narration, 'Hi there');
+  assert.equal(mid.scenes[2].elements.length, 1);
+  assert.deepEqual(mid.scenes[1], three().scenes[1], 'neighbours untouched');
+  assert.deepEqual(insertScene(three(), 3, words).scenes.map((s) => s.title), ['A', 'B', 'C', 'New']);
+});
+
+test('removeScene deletes one scene but never the last one', () => {
+  assert.deepEqual(removeScene(three(), 1).scenes.map((s) => s.title), ['A', 'C']);
+  const one = { ...three(), scenes: [three().scenes[0]] };
+  assert.throws(() => removeScene(one, 0), /last scene/i);
 });

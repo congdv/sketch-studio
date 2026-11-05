@@ -46,6 +46,8 @@ import { ShapeList } from './components/ShapeList';
 import { MotionCard } from './components/MotionCard';
 import { Timeline } from './components/Timeline';
 import { LessonWizard } from './components/LessonWizard';
+import { SCENE_WRITER_ID, SceneWriter } from './components/SceneWriter';
+import { removeScene } from './engine/lesson';
 import { Card } from './components/ui';
 import { componentEntrance } from './engine/preview';
 import { emptyHistory, record, redo, undo, type History } from './engine/history';
@@ -363,6 +365,21 @@ export default function App({ studio }: { studio: Studio }) {
     setSelected(null);
   }
 
+  // Delete the open scene; undo brings it back.
+  function deleteScene() {
+    const name = scene.title || `Scene ${sceneIndex + 1}`;
+    if (!window.confirm(`Delete scene ${sceneIndex + 1} "${name}"? Undo brings it back.`)) { return; }
+    updateProject(removeScene(project, sceneIndex));
+    setSceneIndex(Math.max(0, sceneIndex - 1));
+    setSelected(null);
+  }
+
+  // Open the AI panel at its new-scene card.
+  function openSceneWriter() {
+    pickTool(Tool.Lesson);
+    requestAnimationFrame(() => document.getElementById(SCENE_WRITER_ID)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
+
   function addStroke(points: Point[]) {
     const el = strokeToPath(points, { color: penColor, width: penWidth });
     if (!el) { return; }
@@ -627,6 +644,7 @@ export default function App({ studio }: { studio: Studio }) {
             : <ScenePanel scene={scene} index={sceneIndex} count={project.scenes.length} ccOn={project.cc !== false}
               captionStyle={project.captionStyle ?? {}} onCaptionStyle={(captionStyle) => updateProject({ ...project, captionStyle })}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
+              onDelete={project.scenes.length > 1 ? deleteScene : undefined}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
         </fieldset>
 
@@ -703,6 +721,11 @@ export default function App({ studio }: { studio: Studio }) {
             if (working) { playback.stop(); setPreviewing(false); }
             setGenerationBusy(working);
           }} onProject={updateProject} />
+          <SceneWriter project={project} components={components} sceneIndex={sceneIndex} onProject={updateProject}
+            onGoScene={(i) => { setSceneIndex(i); setSelected(null); }} onBusy={(working) => {
+              if (working) { playback.stop(); setPreviewing(false); }
+              setGenerationBusy(working);
+            }} />
         </fieldset>}
 
         {!draft && <fieldset className="panelBody" disabled={busy} hidden={tool !== Tool.Export}>
@@ -715,7 +738,7 @@ export default function App({ studio }: { studio: Studio }) {
       <Timeline scenes={playback.timeline.scenes} sceneIndex={sceneIndex} time={playback.time}
         playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={draft ? undefined : project.music}
         onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
-        onRetime={retimeElement} onScene={goScene} onAddScene={draft ? undefined : addScene} onAudio={() => { if (!draft) { pickTool(Tool.Sound); } }} narration={!draft}
+        onRetime={retimeElement} onScene={goScene} onAddScene={draft ? undefined : addScene} onAiScene={draft ? undefined : openSceneWriter} onAudio={() => { if (!draft) { pickTool(Tool.Sound); } }} narration={!draft}
         onCues={(subtitles) => updateScene({ ...scene, subtitles })}
         onFit={draft ? undefined : () => updateScene(fitScene(scene))}
         selectedCue={selectedCue} onCueSelect={draft ? undefined : (index) => {

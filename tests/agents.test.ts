@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { sketchSchema } from '../server/schema.ts';
 import assert from 'node:assert/strict';
-import { Job, providerArgs, readResult, runProcess, validRequest, validScriptRequest, validSketchRequest } from '../server/agents.ts';
+import { Job, providerArgs, readResult, runProcess, scenePrompt, validRequest, validSceneRequest, validScriptRequest, validSketchRequest } from '../server/agents.ts';
 
 test('Codex is invoked read-only with a schema and a stdin prompt', () => {
   const args = providerArgs('codex', '/tmp/schema.json', '/tmp/result.json');
@@ -77,4 +77,33 @@ test('sketch schema offers only the library components by name', () => {
   const lib = [{ id: 'p', name: 'Poppy', size: [200, 200], elements: [] }];
   assert.equal(validSketchRequest({ provider: 'codex', script: draft, components: lib }).components.length, 1);
   assert.throws(() => validSketchRequest({ provider: 'codex', script: draft, components: [{ name: 1 }] }));
+});
+
+const context = { name: 'Canada', scenes: ['Hook', 'Provinces', 'Takeaway'].map((title) => ({ title, caption: title, narration: `About ${title}`, duration: 8 })) };
+
+test('a new-scene request needs a prompt and a position inside the video', () => {
+  const ok = validSceneRequest({ provider: 'claude', prompt: 'Explain money', script: context, at: 2 });
+  assert.equal(ok.at, 2);
+  assert.equal(ok.script.scenes.length, 3);
+  assert.throws(() => validSceneRequest({ provider: 'claude', prompt: ' ', script: context, at: 1 }), /describe/i);
+  assert.throws(() => validSceneRequest({ provider: 'claude', prompt: 'x', script: context, at: 4 }), /position/i);
+  assert.throws(() => validSceneRequest({ provider: 'claude', prompt: 'x', script: context, at: 1.5 }), /position/i);
+});
+
+test('a long video still fits as context', () => {
+  const long = { name: 'Long', scenes: Array.from({ length: 20 }, (_, i) => ({ title: `S${i}`, caption: '', narration: 'n', duration: 8 })) };
+  assert.equal(validSceneRequest({ provider: 'codex', prompt: 'x', script: long, at: 20 }).script.scenes.length, 20);
+});
+
+test('the scene prompt marks where the new scene goes, between its neighbours', () => {
+  const prompt = scenePrompt('Explain money', context, 2);
+  const marker = prompt.indexOf('NEW SCENE HERE');
+  assert.ok(marker > prompt.indexOf('Provinces') && marker < prompt.indexOf('Takeaway'));
+  assert.ok(prompt.includes('Explain money'));
+  assert.ok(prompt.includes('About Provinces'), 'includes the narration of other scenes');
+});
+
+test('the scene job has its own schema and instructions', () => {
+  const args = providerArgs('claude', '/tmp/s.json', '/tmp/r.json', Job.Scene);
+  assert.ok(args.some((a) => /one new scene/i.test(a)));
 });

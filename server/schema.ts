@@ -27,6 +27,9 @@ export const SCRIPT_SCHEMA = object({
   scenes: { type: 'array', minItems: 1, maxItems: 12, items: object({ title: str, caption: str, narration: str, duration: num }) },
 });
 
+// One new scene in the middle of a video, words only (duration in seconds).
+export const SCENE_SCHEMA = object({ title: str, caption: str, narration: str, duration: num });
+
 const ENTRANCE = { type: 'string', enum: ['draw', 'fade', 'grow', 'slide', 'none'] };
 const MOTION = { type: 'string', enum: ['none', 'sway', 'pulse', 'spin'] };
 

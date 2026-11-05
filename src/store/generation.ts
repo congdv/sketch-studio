@@ -1,6 +1,6 @@
 import { parseComponent } from '../engine/components';
 import type { DrawingComponent, SceneElement } from '../engine/types';
-import { parseScript, type LessonScript } from '../engine/lesson';
+import { parseScript, type LessonScript, type ScriptScene } from '../engine/lesson';
 
 export type Provider = 'codex' | 'claude';
 
@@ -36,4 +36,10 @@ export async function writeScript(provider: Provider, prompt: string, signal: Ab
 // Step 2: drawings for the approved script, reusing library components.
 export async function sketchLesson(provider: Provider, script: LessonScript, components: DrawingComponent[], signal: AbortSignal): Promise<SceneElement[][]> {
   return postAgent<SceneElement[][]>('sketch', { provider, script, components }, 'drawings', signal);
+}
+
+// One new scene that fits the video at a position (0 = first), words only.
+export async function writeScene(provider: Provider, prompt: string, script: LessonScript, at: number, signal: AbortSignal): Promise<ScriptScene> {
+  const scene = await postAgent<ScriptScene>('scene', { provider, prompt, script, at }, 'scene', signal);
+  return parseScript({ name: script.name, scenes: [scene] }).scenes[0];
 }

@@ -22,10 +22,12 @@ interface Props {
   onScene: (scene: Scene) => void;
   onSelect: (index: number, additive?: boolean) => void;
   onSound: () => void;
+  // Missing when this is the only scene.
+  onDelete?: () => void;
 }
 
 // Nothing selected: scene title, caption, length, shape list.
-export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound }: Props) {
+export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound, onDelete }: Props) {
   const length = sceneDuration(scene);
 
   // Automatic length becomes a fixed one only when the user changes it.
@@ -68,6 +70,8 @@ export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionS
     <button type="button" className="linkCard" onClick={onSound}>
       <span><MicIcon /> Narration · {audio}</span><span className="arrow">→</span>
     </button>
+
+    {onDelete && <button type="button" className="btn btn-ghost btn-danger" onClick={onDelete}>Delete scene {index + 1}</button>}
 
     <details><summary>Advanced · project JSON</summary>{advanced}</details>
   </>;
