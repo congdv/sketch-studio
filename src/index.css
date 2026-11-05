@@ -238,6 +238,21 @@ details[open] > summary { margin-bottom: 10px; }
 .shapeRow .groupTag { font-size: 10px; padding: 2px 6px; border-radius: 8px; background: var(--blue-soft); color: var(--blue); white-space: nowrap; }
 .shapeRow.on .groupTag { background: #fff; }
 .shapeRow .at { font-size: 12px; opacity: .6; }
+.shapeRowWrap { position: relative; display: flex; flex-direction: column; flex: none; }
+.shapeRowWrap .shapeRow { padding-right: 38px; }
+.shapeRowWrap:has(.rowMove) .shapeRow { padding-right: 96px; }
+.shapeRow.hidden .name, .shapeRow.hidden .glyph, .shapeRow.hidden .at { opacity: .4; }
+.rowEye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: none; border-radius: 8px;
+          background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.rowEye:hover { background: var(--card); color: var(--ink); }
+.rowEye.on { color: #fff; }
+.rowEye.on:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+.rowEye[aria-pressed="true"] { color: var(--blue); }
+.rowEye.on[aria-pressed="true"] { color: #fff; }
+.rowMove { position: absolute; right: 36px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
+.rowMove button { width: 26px; height: 26px; border: none; border-radius: 8px; background: #fff; color: var(--blue); font-size: 11px; cursor: pointer; }
+.rowMove button:hover:not(:disabled) { background: var(--blue-soft); }
+.rowMove button:disabled { opacity: .35; cursor: default; }
 
 /* Motion preview */
 .previewBox { position: relative; height: 150px; border-radius: 12px; background: var(--well); overflow: hidden; }

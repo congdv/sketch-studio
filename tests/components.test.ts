@@ -126,3 +126,8 @@ test('component parts keep their fill style, angle and gap', () => {
   assert.deepEqual([part.fillStyle, part.hachureAngle, part.hachureGap], ['cross-hatch', 30, 6]);
   assert.throws(() => parseComponent({ id: 'f', name: 'F', size: [1, 1], elements: [{ type: 'rect', x: 0, y: 0, w: 1, h: 1, fillStyle: 'paint' }] }), /fill style/i);
 });
+
+test('component parts keep their hidden flag', () => {
+  const c = parseComponent({ id: 'h', name: 'H', size: [10, 10], elements: [{ type: 'rect', x: 0, y: 0, w: 5, h: 5, hidden: true }, { type: 'text', x: 0, y: 0, text: 'a', hidden: true }] });
+  assert.deepEqual(c.elements.map((e) => e.hidden), [true, true]);
+});

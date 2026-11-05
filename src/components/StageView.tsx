@@ -257,6 +257,8 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
           {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
             className="captionHit" role="button" aria-label="Caption style" />}
           {elements.map((el, i) => {
+            // Hidden shapes can't be clicked on the stage; pick them in the list.
+            if (el.hidden) { return null; }
             const b = bounds(el);
             const padding = 6;
             return <rect key={i} data-index={i} x={b.x - padding} y={b.y - padding}
@@ -290,7 +292,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             <circle key={`handle-${i}`} data-handle={i} cx={x} cy={y} r={HANDLE_RADIUS_PX * unit} className="pointHandle" />)}
           {badgeMode !== BadgeMode.Off && elements.map((el, i) => {
             const mark = marks[i];
-            if (!mark) { return null; }
+            if (!mark || el.hidden) { return null; }
 
             // Pill at the element's top-left corner, drawn above hit areas.
             const b = bounds(el);

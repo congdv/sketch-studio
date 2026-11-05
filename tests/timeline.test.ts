@@ -216,3 +216,8 @@ test('a hachure fill is drawn as traced lines in its own colour', () => {
   assert.ok(lines(t.frame(0)).every(o=>o>0), 'nothing drawn at the start');
   assert.ok(!t.frame(1000).includes('fill="#d6454f"'), 'not a solid block');
 });
+
+test('hidden only affects editing: the video still draws the shape', () => {
+  const p: Project = { id:'v',name:'V',size:[100,100],paper:'plain',scenes:[{duration:1000,caption:'',elements:[{type:'rect',x:10,y:10,w:20,h:20,stroke:'#123456',hidden:true}]}]};
+  assert.ok(compileTimeline(p).frame(1000).includes('#123456'));
+});

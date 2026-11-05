@@ -35,6 +35,8 @@ interface Style {
   animation?: ElementAnimation;
   // Parts with the same group name are selected and edited together.
   group?: string;
+  // Hidden while editing only; playback and export still draw it.
+  hidden?: boolean;
   stroke?: string;
   fill?: string;
   fillStyle?: FillStyle;
@@ -54,6 +56,7 @@ export type ArrowEl = Style & { type: "arrow"; from: Point; to: Point };
 export type TextEl = {
   animation?: ElementAnimation;
   group?: string;
+  hidden?: boolean;
   type: "text";
   x: number;
   y: number;
@@ -77,6 +80,8 @@ export interface DrawingComponent {
 export interface GroupEl extends DrawingComponent {
   type: 'group';
   componentId: string;
+  // Hidden while editing only, like a shape.
+  hidden?: boolean;
   x: number;
   y: number;
   scale: number;

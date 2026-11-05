@@ -116,6 +116,7 @@ export class Stage {
       if (id !== this.runId) {
         return;
       }
+      if (e.hidden) { continue; }
 
       const node = buildElement(this.rc, e);
       if (!node) {
@@ -177,6 +178,7 @@ export class Stage {
   private drawStatic(scenes: Scene[]): void {
     scenes.forEach((s) => {
       s.elements.forEach((e) => {
+        if (e.hidden) { return; }
         const node = buildElement(this.rc, e);
         if (node) {
           this.drawn.appendChild(node);

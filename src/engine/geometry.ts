@@ -166,6 +166,7 @@ export function boxBetween([x1, y1]: Point, [x2, y2]: Point): Bounds {
 // Indexes of elements whose bounds touch the box (drag-to-select).
 export function elementsInBox(elements: SceneElement[], box: Bounds): number[] {
   return elements.flatMap((e, i) => {
+    if (e.hidden) { return []; }
     const b = bounds(e);
     const touches = b.x <= box.x + box.w && b.x + b.w >= box.x && b.y <= box.y + box.h && b.y + b.h >= box.y;
     return touches ? [i] : [];

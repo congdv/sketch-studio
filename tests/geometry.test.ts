@@ -168,3 +168,9 @@ test('lines and arrows are reshaped by their end points, not resize corners', ()
   assert.equal(hasCorners({ type: 'rect', x: 0, y: 0, w: 1, h: 1 }), true);
   assert.equal(hasCorners({ type: 'path', points: [[0, 0], [5, 5]] }), true);
 });
+
+test('hidden shapes are skipped by area select', () => {
+  const shown: SceneElement = { type: 'rect', x: 0, y: 0, w: 10, h: 10 };
+  const hidden: SceneElement = { type: 'rect', x: 0, y: 0, w: 10, h: 10, hidden: true };
+  assert.deepEqual(elementsInBox([shown, hidden], { x: 0, y: 0, w: 20, h: 20 }), [0]);
+});
