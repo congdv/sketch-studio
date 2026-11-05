@@ -51,6 +51,19 @@ export function readingScript(rhythm: RhythmName, n: number): string {
   return list[n % list.length];
 }
 
+// How the example voice reads each rhythm (speech rate and pitch, 1 = normal).
+const SAMPLE_PACE: Record<RhythmName, { rate: number; pitch: number }> = {
+  conversational: { rate: 1, pitch: 1 },
+  curious: { rate: 0.95, pitch: 1.15 },
+  storytelling: { rate: 0.85, pitch: 0.95 },
+  excited: { rate: 1.15, pitch: 1.3 },
+  calm: { rate: 0.8, pitch: 0.9 },
+};
+
+export function samplePace(rhythm: RhythmName) {
+  return SAMPLE_PACE[rhythm];
+}
+
 const DEFAULT_GAP_MS = 300;
 const MAX_GAP_MS = 3000;
 const MIN_SPEED = 0.5;

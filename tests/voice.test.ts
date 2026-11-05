@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Rhythm, addVoice, copyVoice, defaultVoice, guessRhythm, lineKey, linesToCues, parseVoice, parseVoiceLibrary, readingScript, RHYTHMS, splitSentences, staleLines, syncLines, voiceFor } from '../src/engine/voice.ts';
+import { Rhythm, addVoice, copyVoice, defaultVoice, guessRhythm, lineKey, linesToCues, parseVoice, parseVoiceLibrary, readingScript, samplePace, RHYTHMS, splitSentences, staleLines, syncLines, voiceFor } from '../src/engine/voice.ts';
 import type { VoiceLine } from '../src/engine/types.ts';
 
 test('splitSentences keeps each sentence with its punctuation', () => {
@@ -95,4 +95,13 @@ test('readingScript gives each rhythm a 5-12s sentence to record, and cycles', (
     assert.notEqual(readingScript(id, 1), first, 'another sentence is different');
     assert.equal(readingScript(id, 99), readingScript(id, 99 % 3));
   }
+});
+
+test('samplePace makes each rhythm sound different, within speech limits', () => {
+  const paces = RHYTHMS.map(({ id }) => samplePace(id));
+  for (const p of paces) {
+    assert.ok(p.rate >= 0.5 && p.rate <= 2 && p.pitch >= 0 && p.pitch <= 2);
+  }
+  assert.ok(samplePace(Rhythm.Excited).rate > samplePace(Rhythm.Calm).rate, 'excited is faster than calm');
+  assert.equal(new Set(paces.map((p) => `${p.rate}/${p.pitch}`)).size, paces.length, 'all different');
 });

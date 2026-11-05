@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Rhythm } from '../engine/types';
-import { RHYTHMS, readingScript } from '../engine/voice';
+import { RHYTHMS, readingScript, samplePace } from '../engine/voice';
+import { canSpeak, speak, stopSpeaking } from '../store/speech';
 import { Button } from './ui';
 import { Variant } from './variant';
 
@@ -28,6 +29,7 @@ export function RecordDialog({ rhythm, saving, onUse, onClose }: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [clip, setClip] = useState<{ blob: Blob; url: string } | null>(null);
   const [error, setError] = useState('');
+  const [hearing, setHearing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -37,13 +39,22 @@ export function RecordDialog({ rhythm, saving, onUse, onClose }: Props) {
   useEffect(() => {
     dialog.current?.showModal();
     return () => {
+      stopSpeaking();
       window.clearInterval(timer.current);
       if (recorder.current?.state === 'recording') { recorder.current.stop(); }
     };
   }, []);
   useEffect(() => () => { if (clip) { URL.revokeObjectURL(clip.url); } }, [clip]);
 
+  // Play or stop the example reading of the sentence.
+  function hear() {
+    if (hearing) { stopSpeaking(); setHearing(false); return; }
+    setHearing(true);
+    speak(script, samplePace(rhythm), () => setHearing(false));
+  }
+
   async function start() {
+    stopSpeaking(); setHearing(false);
     setError(''); setClip(null);
     try {
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -81,8 +92,13 @@ export function RecordDialog({ rhythm, saving, onUse, onClose }: Props) {
     <p className="hint">Read this out loud in a {info.label.toLowerCase()} voice ({info.purpose.toLowerCase()}). Quiet room, mic close, natural pace.</p>
 
     <blockquote className="readScript">{script}</blockquote>
-    <button type="button" className="btn btn-ghost" disabled={recording || saving}
-      onClick={() => { setPick((p) => p + 1); setClip(null); setStep(Step.Ready); }}>↻ Another sentence</button>
+    <div className="btnRow">
+      {canSpeak() && <button type="button" className="btn btn-ghost" disabled={recording} onClick={hear}>
+        {hearing ? '■ Stop example' : '🔊 Hear an example'}</button>}
+      <button type="button" className="btn btn-ghost" disabled={recording || saving}
+        onClick={() => { stopSpeaking(); setHearing(false); setPick((p) => p + 1); setClip(null); setStep(Step.Ready); }}>↻ Another sentence</button>
+    </div>
+    {canSpeak() && <span className="hint">The example is a computer voice showing the pace and pitch. Copy the feel, not the voice.</span>}
 
     <div className="recordRow">
       {recording
