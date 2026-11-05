@@ -5,6 +5,7 @@ import { fitScene, sceneDuration } from '../engine/timeline';
 import { cloneSentence, cloneStatus, joinClips } from '../store/media';
 import { Button, Card } from './ui';
 import { Variant } from './variant';
+import { MicIcon } from './icons';
 
 const MS_PER_SECOND = 1000;
 
@@ -89,7 +90,7 @@ export function VoiceEditor({ scene, sceneIndex, titles, voice, onScene, onGoSce
 
     {available === false && <p className="error">F5-TTS was not found. Set F5_TTS_PYTHON in .env.local to the Python that has f5-tts installed, then restart Studio.</p>}
 
-    <Card title={`🎙 Script · scene ${sceneIndex + 1}`}>
+    <Card title={<><MicIcon /> Script · scene {sceneIndex + 1}</>}>
       <textarea className="textarea" rows={3} aria-label="Narration script" value={scene.narration ?? ''} disabled={busy}
         placeholder="Write what you'll say. Each sentence gets its own rhythm."
         onChange={(e) => onScene({ ...scene, narration: e.target.value, lines: syncLines(e.target.value, scene.lines) })} />

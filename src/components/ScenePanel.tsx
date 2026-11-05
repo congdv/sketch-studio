@@ -4,6 +4,7 @@ import { CaptionStyleCard } from './CaptionStyleCard';
 import { fitScene, sceneDuration } from '../engine/timeline';
 import { ShapeList } from './ShapeList';
 import { Card, Stepper } from './ui';
+import { MicIcon } from './icons';
 
 const MS_PER_SECOND = 1000;
 const LENGTH_STEP_MS = 1000;
@@ -65,7 +66,7 @@ export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionS
     </Card>
 
     <button type="button" className="linkCard" onClick={onSound}>
-      <span>🎙 Narration · {audio}</span><span className="arrow">→</span>
+      <span><MicIcon /> Narration · {audio}</span><span className="arrow">→</span>
     </button>
 
     <details><summary>Advanced · project JSON</summary>{advanced}</details>

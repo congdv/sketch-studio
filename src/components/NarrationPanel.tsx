@@ -3,6 +3,7 @@ import type { Scene,SceneAudio } from '../engine/types';
 import { generateVoice,mediaRequest,uploadAudio,appendVoice } from '../store/media';
 import { Button, Card, Segmented } from './ui';
 import { Variant } from './variant';
+import { MicIcon } from './icons';
 
 const Source={Record:'record',Upload:'upload',Voice:'voice'} as const;
 type Source=typeof Source[keyof typeof Source];
@@ -39,7 +40,7 @@ export function NarrationPanel({scene,onChange,onBusy}:Props){
     }catch(e){setError((e as Error).message);setBusy(false);onBusy(false);}
   }
   const tooLong=scene.audio&&scene.duration!==undefined&&scene.audio.duration>scene.duration;
-  return <Card title="🎙 Narration">
+  return <Card title={<><MicIcon /> Narration</>}>
     <textarea className="textarea" rows={3} aria-label="Script" placeholder="Write what you'll say in this scene" value={scene.narration??''} disabled={busy} onChange={e=>onChange({...scene,narration:e.target.value})}/>
     <Segmented label="Narration source" options={SOURCES.map(o=>({...o,disabled:busy}))} value={source} onChange={setSource}/>
 

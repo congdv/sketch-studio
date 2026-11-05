@@ -17,7 +17,7 @@ interface Props {
 export function FillPanel({ color, pattern, error, canUndo, onColor, onPattern, onUndo, onDone }: Props) {
   return <>
     <div>
-      <h2 className="panelTitle">🪣 Fill</h2>
+      <h2 className="panelTitle">▧ Fill</h2>
       <p className="hint">Click inside a closed area. The fill becomes its own shape and draws its strokes in last.</p>
     </div>
     <Card>

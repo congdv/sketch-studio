@@ -1,20 +1,21 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ElementType } from '../engine/types';
 import { TEMPLATES } from '../engine/templates';
 import { Tool } from './tool';
 import { shapeGlyph, shapeKind } from './shapeLabel';
+import { MicIcon } from './icons';
 
 const SHAPES = Object.keys(TEMPLATES) as ElementType[];
 const FLYOUT_TOP = '170px';
 
-const SCENE_TOOLS: { tool: Tool; glyph: string; label: string; key?: string }[] = [
+const SCENE_TOOLS: { tool: Tool; glyph: ReactNode; label: string; key?: string }[] = [
   { tool: Tool.Select, glyph: '↖', label: 'Select', key: 'V' },
   { tool: Tool.Pen, glyph: '✎', label: 'Pen', key: 'P' },
-  { tool: Tool.Fill, glyph: '🪣', label: 'Fill', key: 'F' },
+  { tool: Tool.Fill, glyph: '▧', label: 'Fill', key: 'F' },
   { tool: Tool.Lesson, glyph: '✦', label: 'AI' },
   { tool: Tool.Library, glyph: '❖', label: 'Library' },
   { tool: Tool.Sound, glyph: '♪', label: 'Sound' },
-  { tool: Tool.Voice, glyph: '🎙', label: 'Voice' },
+  { tool: Tool.Voice, glyph: <MicIcon />, label: 'Voice' },
   { tool: Tool.Export, glyph: '⤓', label: 'Export' },
 ];
 const COMPONENT_TOOLS = new Set<Tool>([Tool.Select, Tool.Pen, Tool.Fill, Tool.Library]);
@@ -32,7 +33,7 @@ export function ToolRail({ tool, inComponent, disabled, onTool, onAddShape }: Pr
   const [flyout, setFlyout] = useState(false);
   const tools = inComponent ? SCENE_TOOLS.filter((t) => COMPONENT_TOOLS.has(t.tool)) : SCENE_TOOLS;
 
-  function railButton(id: string, glyph: string, label: string, on: boolean, pick: () => void, title = label) {
+  function railButton(id: string, glyph: ReactNode, label: string, on: boolean, pick: () => void, title = label) {
     return <button key={id} type="button" className={`railBtn ${on ? 'on' : ''}`} title={title} disabled={disabled}
       aria-pressed={on} onClick={pick}><i>{glyph}</i>{label}</button>;
   }

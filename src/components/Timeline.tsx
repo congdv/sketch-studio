@@ -3,6 +3,7 @@ import type { BackgroundMusic, Cue, Scene } from '../engine/types';
 import { CueEdge, moveCue, resizeCue, snapToCue } from '../engine/subtitles';
 import { elementAnimations, elementOrder } from '../engine/timeline';
 import { shapeGlyph, shapeName } from './shapeLabel';
+import { MicIcon } from './icons';
 
 const MS_PER_SECOND = 1000;
 const LONG_SCENE_MS = 16000;
@@ -134,7 +135,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
       <div className="tlScenes">
         {scenes.map((s, i) => <button key={i} type="button" className={`tlScene ${i === sceneIndex ? 'on' : ''}`}
           style={{ flex: s.duration }} title={s.scene.title || `Scene ${i + 1}`} onClick={() => onScene(i)}>
-          <b>{i + 1}</b><span>{s.scene.title || s.scene.caption}</span>{s.scene.audio && <span className="mic">🎙</span>}
+          <b>{i + 1}</b><span>{s.scene.title || s.scene.caption}</span>{s.scene.audio && <span className="mic"><MicIcon /></span>}
         </button>)}
         {onAddScene && <button type="button" className="tlAdd" title="Add scene" onClick={onAddScene}>+</button>}
       </div>
@@ -151,7 +152,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
       <div className="tlPinned">
       {/* The script is shown in the lane so it can be read aloud while the scene plays. */}
       {narration && <div className={`tlGrid tlLane ${script ? 'script' : audioFocus ? 'tall' : ''}`}>
-        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">🎙</span>
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num"><MicIcon /></span>
           <span className="name">{audio ? `Narration · ${secs(audio.duration)}s` : 'Narration'}</span></button>
         <div className="tlTrack" onPointerDown={scrubDown}>
           {script
