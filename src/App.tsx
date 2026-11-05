@@ -47,7 +47,7 @@ import { MotionCard } from './components/MotionCard';
 import { Timeline } from './components/Timeline';
 import { LessonWizard } from './components/LessonWizard';
 import { SCENE_WRITER_ID, SceneWriter } from './components/SceneWriter';
-import { removeScene } from './engine/lesson';
+import { addBlankScene, removeScene } from './engine/lesson';
 import { Card } from './components/ui';
 import { componentEntrance } from './engine/preview';
 import { emptyHistory, record, redo, undo, type History } from './engine/history';
@@ -359,9 +359,8 @@ export default function App({ studio }: { studio: Studio }) {
   }
 
   function addScene() {
-    const scenes = [...project.scenes, { inherit: true, caption: "New scene", elements: [] }];
-    updateProject({ ...project, scenes });
-    setSceneIndex(scenes.length - 1);
+    updateProject(addBlankScene(project));
+    setSceneIndex(project.scenes.length);
     setSelected(null);
   }
 

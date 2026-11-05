@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyScript, applySketch, insertScene, parseScript, parseSketch, removeScene, scriptOf } from '../src/engine/lesson.ts';
+import { addBlankScene, applyScript, applySketch, insertScene, parseScript, parseSketch, removeScene, scriptOf } from '../src/engine/lesson.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const scene = (over: object = {}) => ({ title: 'Intro', caption: 'Hello', narration: 'Hi there', duration: 8, ...over });
@@ -108,4 +108,12 @@ test('removeScene deletes one scene but never the last one', () => {
   assert.deepEqual(removeScene(three(), 1).scenes.map((s) => s.title), ['A', 'C']);
   const one = { ...three(), scenes: [three().scenes[0]] };
   assert.throws(() => removeScene(one, 0), /last scene/i);
+});
+
+test('a scene added with + starts blank, not drawing on the previous scene', () => {
+  const next = addBlankScene(three());
+  const added = next.scenes[3];
+  assert.equal(next.scenes.length, 4);
+  assert.ok(!added.inherit, 'does not keep the last scene drawing');
+  assert.deepEqual(added.elements, []);
 });

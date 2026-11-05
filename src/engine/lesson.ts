@@ -129,6 +129,11 @@ export function insertScene(project: Project, at: number, words: ScriptScene, el
   return { ...project, scenes: [...project.scenes.slice(0, at), scene, ...project.scenes.slice(at)] };
 }
 
+// "+" in the timeline: a blank scene at the end. Keeping the last scene's drawing is opt-in.
+export function addBlankScene(project: Project): Project {
+  return { ...project, scenes: [...project.scenes, { caption: 'New scene', elements: [] }] };
+}
+
 // Delete one scene. A project always keeps at least one.
 export function removeScene(project: Project, index: number): Project {
   if (project.scenes.length < 2) { throw new Error("Can't delete the last scene"); }
