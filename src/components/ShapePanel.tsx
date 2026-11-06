@@ -18,6 +18,8 @@ interface Props {
   onChange: (element: SceneElement) => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  // Copy to paste into another scene or project (Cmd/Ctrl+C).
+  onCopy: () => void;
   onDeselect: () => void;
   onEditComponent?: (id: string) => void;
   // Plain shapes: turn into a component (with shapes inside it) and open the editor.
@@ -38,7 +40,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues }: Props) {
+export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onCopy, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -108,6 +110,7 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
 
     <div className="btnRow">
       <button type="button" className="btn btn-ghost" onClick={onDuplicate}>⧉ Duplicate</button>
+      <button type="button" className="btn btn-ghost" title="Copy (⌘C), then paste in any scene or project (⌘V)" onClick={onCopy}>Copy</button>
       <button type="button" className="btn btn-ghost btn-danger" onClick={onDelete}>Delete</button>
     </div>
   </>;

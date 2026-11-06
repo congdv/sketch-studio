@@ -24,10 +24,13 @@ interface Props {
   onSound: () => void;
   // Missing when this is the only scene.
   onDelete?: () => void;
+  // Shapes waiting on the clipboard; pastes them into this scene.
+  pasteCount?: number;
+  onPaste?: () => void;
 }
 
 // Nothing selected: scene title, caption, length, shape list.
-export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound, onDelete }: Props) {
+export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound, onDelete, pasteCount = 0, onPaste }: Props) {
   const length = sceneDuration(scene);
 
   // Automatic length becomes a fixed one only when the user changes it.
@@ -64,6 +67,8 @@ export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionS
 
     <Card title="In this scene">
       <ShapeList scene={scene} selected={null} onSelect={onSelect} onScene={onScene} />
+      {pasteCount > 0 && onPaste && <button type="button" className="btn btn-ghost" onClick={onPaste}>
+        Paste {pasteCount} copied shape{pasteCount === 1 ? '' : 's'} (⌘V)</button>}
       <span className="hint">Click a shape on the page or a bar in the timeline to edit it. Drag rows to change the order.</span>
     </Card>
 

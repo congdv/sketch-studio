@@ -32,11 +32,13 @@ interface Props {
   // Save a copy of the picked items as a new library component.
   onAddToLibrary?: (name: string) => void;
   onDelete: () => void;
+  // Copy to paste into another scene or project (Cmd/Ctrl+C).
+  onCopy: () => void;
   onClear: () => void;
 }
 
 // Several shapes picked with Shift or Cmd: group them into one component.
-export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onClear }: Props) {
+export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onCopy, onClear }: Props) {
   const firstText = elements.find((e) => e.type === 'text');
   const [name, setName] = useState(firstText?.type === 'text' ? firstText.text : 'Group');
   // Name last added to the library, so the button confirms it once.
@@ -126,6 +128,9 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sha
       <span className="hint">Add to library saves a copy to reuse in any project; nothing here changes.{onGroup ? ' Group also swaps the picked items for that component in this spot.' : ''}</span>
     </Card>}
 
-    <button type="button" className="btn btn-ghost btn-danger" onClick={onDelete}>Delete {elements.length} shapes</button>
+    <div className="btnRow">
+      <button type="button" className="btn btn-ghost" title="Copy (⌘C), then paste in any scene or project (⌘V)" onClick={onCopy}>Copy {elements.length} shapes</button>
+      <button type="button" className="btn btn-ghost btn-danger" onClick={onDelete}>Delete {elements.length} shapes</button>
+    </div>
   </>;
 }

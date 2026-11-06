@@ -53,10 +53,13 @@ import { componentEntrance } from './engine/preview';
 import { emptyHistory, record, redo, undo, type History } from './engine/history';
 import { captionBox } from './engine/caption';
 import { onDiskChange } from './store/live';
+import { copyElements, pasteElements } from './engine/clipboard';
 
 const DEFAULT_PEN_WIDTH = 4;
 // How long a "changed on disk" note stays in the banner.
 const DISK_NOTE_MS = 4000;
+// Nudge for a paste into the scene the shapes came from, so the copy isn't hidden under them.
+const PASTE_NUDGE = 20;
 const PLAY_LEAD_IN_MS = 300;
 const END_SLACK_MS = 50;
 const MAX_CANVAS = 4000;
@@ -128,6 +131,13 @@ export default function App({ studio }: { studio: Studio }) {
 
   // Live sync: take in files an agent (or editor) changed on disk, without saving them back.
   const [diskNote, setDiskNote] = useState('');
+  // A short note in the stage banner, e.g. after copying.
+  const flashTimer = useRef(0);
+  const flash = (text: string) => {
+    setDiskNote(text);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setDiskNote(''), DISK_NOTE_MS);
+  };
   const openId = useRef(currentId);
   useEffect(() => { openId.current = currentId; }, [currentId]);
   useEffect(() => {
@@ -205,6 +215,26 @@ export default function App({ studio }: { studio: Studio }) {
 
   function updateScene(scene: Scene) {
     updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex ? scene : s) });
+  }
+
+  // Copied shapes, kept while switching scenes and projects. from: the scene they came from.
+  const [clipboard, setClipboard] = useState<{ items: SceneElement[]; from: string } | null>(null);
+
+  function copySelection() {
+    if (selected === null) { return; }
+    const indexes = picked.length > 1 ? picked : [selected];
+    setClipboard({ items: copyElements(project.scenes[sceneIndex], indexes), from: sceneKey });
+    flash(`Copied ${indexes.length} shape${indexes.length === 1 ? '' : 's'} · paste with ⌘V in any scene or project`);
+  }
+
+  function pasteClipboard() {
+    if (!clipboard) { return; }
+    const offset = clipboard.from === sceneKey ? PASTE_NUDGE : 0;
+    const { scene: next, indexes } = pasteElements(project.scenes[sceneIndex], clipboard.items, { offset, intoComponent: !!draft });
+    updateScene(next);
+    setTool(Tool.Select);
+    setPicks({ key: sceneKey, list: indexes.length > 1 ? indexes : [] });
+    setSelected(indexes[indexes.length - 1] ?? null);
   }
 
   // copy: the placed copy being edited (saves to it only), or null for the library item.
@@ -525,6 +555,14 @@ export default function App({ studio }: { studio: Studio }) {
         return;
       }
 
+      // Cmd/Ctrl+C copies the selected shapes; Cmd/Ctrl+V pastes them into this scene.
+      if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && (mode === Mode.Edit || mode === Mode.Component)) {
+        if (window.getSelection()?.toString()) { return; }
+        if (e.key.toLowerCase() === 'c' && selected !== null) { e.preventDefault(); copySelection(); }
+        if (e.key.toLowerCase() === 'v' && clipboard) { e.preventDefault(); pasteClipboard(); }
+        return;
+      }
+
       // Delete or Backspace removes the selected shape, or all picked ones.
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected !== null && (mode === Mode.Edit || mode === Mode.Component)) {
         e.preventDefault();
@@ -597,7 +635,7 @@ export default function App({ studio }: { studio: Studio }) {
   const sharedGroupName = pickedGroups.size === 1 ? [...pickedGroups][0] : undefined;
 
   const shapePanel = picked.length > 1
-    ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked}
+    ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked} onCopy={copySelection}
       onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
       starts={picked.map((i) => animations[i].start)}
       onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })}
@@ -610,7 +648,7 @@ export default function App({ studio }: { studio: Studio }) {
         setComponents((list) => [...list, component]);
       }} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
-    animation={animations[selected]} onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
+    animation={animations[selected]} onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement} onCopy={copySelection}
     onDeselect={() => setSelected(null)}
     onEditComponent={draft || element.type !== 'group' ? undefined : () => {
       // The copy's own drawing; the library's default motion if it has one.
@@ -707,6 +745,7 @@ export default function App({ studio }: { studio: Studio }) {
               captionStyle={project.captionStyle ?? {}} onCaptionStyle={(captionStyle) => updateProject({ ...project, captionStyle })}
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
               onDelete={project.scenes.length > 1 ? deleteScene : undefined}
+              pasteCount={clipboard?.items.length ?? 0} onPaste={pasteClipboard}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
         </fieldset>
 
