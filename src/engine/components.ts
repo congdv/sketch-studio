@@ -108,7 +108,8 @@ function copyName(name: string, library: DrawingComponent[]): string {
 // Duplicate a placed component as its own library component, so the two can
 // differ. The drawing comes from the library (or the copy itself if it's gone).
 export function componentVariant(placed: GroupEl, library: DrawingComponent[], id: string): { component: DrawingComponent; copy: GroupEl } {
-  const source = library.find((c) => c.id === placed.componentId);
+  // An edited (detached) copy is its own drawing; a linked one is the library's.
+  const source = placed.detached ? undefined : library.find((c) => c.id === placed.componentId);
   const { animation, name, size, elements } = source ?? placed;
   const component: DrawingComponent = { ...(animation && source ? { animation } : {}), id, name: copyName(name, library),
     size: [...size], elements: structuredClone(elements) };
@@ -120,17 +121,27 @@ export function componentVariant(placed: GroupEl, library: DrawingComponent[], i
 // rescaled to fit inside its old footprint.
 export function syncComponent(p: Project, c: DrawingComponent): Project {
   return { ...p, scenes: p.scenes.map((s) => ({ ...s, elements: s.elements.map((e) => {
-    if (e.type !== 'group' || e.componentId !== c.id) { return e; }
+    if (e.type !== 'group' || e.componentId !== c.id || e.detached) { return e; }
     const fit = Math.min(e.size[0] / c.size[0], e.size[1] / c.size[1]);
     const animation = e.animation ?? c.animation;
     return { ...e, ...structuredClone(c), scale: e.scale * fit, ...(animation ? { animation } : {}) };
   }) })) };
 }
 
-// How many placed copies of a component exist across all projects.
+// Save an edit of one placed copy to that copy only. It keeps its place, size and
+// timing, and is detached so later library edits don't overwrite it.
+export function saveCopy(p: Project, sceneIndex: number, index: number, c: DrawingComponent): Project {
+  return { ...p, scenes: p.scenes.map((s, si) => si !== sceneIndex ? s : { ...s, elements: s.elements.map((e, i) => {
+    if (i !== index || e.type !== 'group') { return e; }
+    const fit = Math.min(e.size[0] / c.size[0], e.size[1] / c.size[1]);
+    return { ...e, name: c.name, size: [...c.size], elements: structuredClone(c.elements), scale: e.scale * fit, detached: true };
+  }) }) };
+}
+
+// How many linked copies of a component exist across all projects.
 export function componentUses(projects: Project[], id: string): number {
   return projects.flatMap((p) => p.scenes).flatMap((s) => s.elements)
-    .filter((e) => e.type === 'group' && e.componentId === id).length;
+    .filter((e) => e.type === 'group' && e.componentId === id && !e.detached).length;
 }
 
 const CIRCLE_POINTS = 24;

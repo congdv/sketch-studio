@@ -97,7 +97,7 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
     const shape = i + 1;
     const a = animations[i];
     if (a.start + a.duration > length) { issues.push({ scene: n, shape, message: 'finishes drawing after the scene ends' }); }
-    if (e.type === 'group' && !library.some((c) => c.id === e.componentId)) {
+    if (e.type === 'group' && !e.detached && !library.some((c) => c.id === e.componentId)) {
       issues.push({ scene: n, shape, message: `component "${e.name}" is not in the library` });
     }
     if (e.hidden) { return; }

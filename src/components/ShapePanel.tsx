@@ -15,7 +15,6 @@ interface Props {
   element: SceneElement;
   mark: OrderMark;
   animation: ElementAnimation;
-  uses?: number;
   onChange: (element: SceneElement) => void;
   onDelete: () => void;
   onDuplicate: () => void;
@@ -39,7 +38,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, uses, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues }: Props) {
+export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -55,7 +54,7 @@ export function ShapePanel({ element, mark, animation, uses, onChange, onDelete,
 
     {element.type === 'group' && onEditComponent && <button type="button" className="linkCard" onClick={() => onEditComponent(element.componentId)}>
       <span><span className="accent">❖</span> Edit component<br />
-        <span className="hint">{uses ? `Used ${uses} times · edits update every copy` : 'Edits update every copy'}</span></span>
+        <span className="hint">Changes only this copy · the library stays as it is</span></span>
       <span className="arrow">→</span>
     </button>}
 

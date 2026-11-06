@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentUses, componentVariant, groupComponent, partsOf, replaceParts, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
+import { componentUses, componentVariant, groupComponent, saveCopy, partsOf, replaceParts, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
 import { bounds, moveElement } from '../src/engine/geometry.ts';
 import type { DrawingComponent, GroupEl, Project } from '../src/engine/types.ts';
 
@@ -154,4 +154,31 @@ test('variation names stay unique', () => {
   const source: DrawingComponent = { id: 'a', name: 'Map', size: [10, 10], elements: [] };
   const taken = [source, { ...source, id: 'b', name: 'Map copy' }];
   assert.equal(componentVariant(placeComponent(source, [0, 0]), taken, 'c').component.name, 'Map copy 2');
+});
+
+test('editing a placed copy changes only that copy, never the library', () => {
+  const source: DrawingComponent = { id: 'map', name: 'Map', size: [100, 100], elements: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10 }] };
+  const a = { ...placeComponent(source, [0, 0]), scale: 2 };
+  const b = placeComponent(source, [200, 0]);
+  const project: Project = { id: 'p', name: 'P', size: [744, 860], paper: 'plain', scenes: [{ caption: '', elements: [a, b] }] };
+
+  const edited: DrawingComponent = { ...source, name: 'Map (red)', elements: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10, stroke: 'red' }] };
+  const next = saveCopy(project, 0, 0, edited);
+  const [copyA, copyB] = next.scenes[0].elements as GroupEl[];
+  assert.equal((copyA.elements[0] as { stroke?: string }).stroke, 'red', 'the edited copy changed');
+  assert.equal(copyA.scale, 2, 'keeps its place and size');
+  assert.equal(copyA.detached, true);
+  assert.equal(copyB.elements[0], b.elements[0], 'the other copy is untouched');
+
+  // Later library edits no longer reach the edited copy, and it no longer counts as a use.
+  const synced = syncComponent(next, { ...source, elements: [] });
+  assert.equal((synced.scenes[0].elements[0] as GroupEl).elements.length, 1);
+  assert.equal((synced.scenes[0].elements[1] as GroupEl).elements.length, 0);
+  assert.equal(componentUses([next], 'map'), 1);
+});
+
+test('duplicating an edited copy keeps its edits, not the library drawing', () => {
+  const source: DrawingComponent = { id: 'map', name: 'Map', size: [100, 100], elements: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10 }] };
+  const edited = { ...placeComponent(source, [0, 0]), detached: true, elements: [{ type: 'ellipse' as const, cx: 5, cy: 5, w: 10, h: 10 }] };
+  assert.equal(componentVariant(edited, [source], 'new').component.elements[0].type, 'ellipse');
 });

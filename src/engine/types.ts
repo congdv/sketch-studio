@@ -80,6 +80,8 @@ export interface DrawingComponent {
 export interface GroupEl extends DrawingComponent {
   type: 'group';
   componentId: string;
+  // Edited on its own: library changes no longer reach this copy.
+  detached?: boolean;
   // Hidden while editing only, like a shape.
   hidden?: boolean;
   x: number;

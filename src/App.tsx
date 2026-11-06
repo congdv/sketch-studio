@@ -22,7 +22,7 @@ import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { componentUses, componentVariant, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
+import { componentUses, componentVariant, saveCopy, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
 import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
@@ -207,8 +207,12 @@ export default function App({ studio }: { studio: Studio }) {
     updateProject({ ...project, scenes: project.scenes.map((s, i) => i === sceneIndex ? scene : s) });
   }
 
+  // copy: the placed copy being edited (saves to it only), or null for the library item.
+  const [editCopy, setEditCopy] = useState<{ projectId: string; scene: number; index: number } | null>(null);
+
   // cues: the scene's CC lines shifted to the copy's start, shown as a timing guide only.
-  function openComponent(c: DrawingComponent, cues: Cue[] = []) {
+  function openComponent(c: DrawingComponent, cues: Cue[] = [], copy: typeof editCopy = null) {
+    setEditCopy(copy);
     if (!draft) { returnScene.current = sceneIndex; returnTool.current = tool; }
     playback.stop();
     setPreviewing(false); setSelected(null); setSceneIndex(0); setTool(Tool.Select);
@@ -239,13 +243,19 @@ export default function App({ studio }: { studio: Studio }) {
     if (draft) { histories.current.delete(`component:${draft.id}`); }
     if (componentPlay.playing) { componentPlay.stop(); }
     playback.stop(); setPreviewing(false); setSelected(null);
-    setDraft(null); setSceneIndex(returnScene.current); setTool(returnTool.current);
+    setDraft(null); setEditCopy(null); setSceneIndex(returnScene.current); setTool(returnTool.current);
   }
 
   function saveComponent() {
     if (!drawing) { return; }
     try {
       const c = parseComponent(drawing);
+      // A placed copy: save to that copy only, the library stays as it is.
+      if (editCopy) {
+        setProjects((list) => list.map((p) => p.id === editCopy.projectId ? saveCopy(p, editCopy.scene, editCopy.index, c) : p));
+        closeComponent();
+        return;
+      }
       const next = components.some((item) => item.id === c.id)
         ? components.map((item) => item.id === c.id ? c : item) : [...components, c];
       setComponents(next);
@@ -571,7 +581,7 @@ export default function App({ studio }: { studio: Studio }) {
 
   const banner = diskNote ? { text: diskNote, loud: true }
     : mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
-    : mode === Mode.Component ? { text: `❖ Editing ${draft?.name} · changes apply to every copy`, loud: true }
+    : mode === Mode.Component ? { text: editCopy ? `❖ Editing this copy of ${draft?.name} · the library stays as it is` : `❖ Editing ${draft?.name} · changes apply to every linked copy`, loud: true }
     : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
     : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };
 
@@ -600,12 +610,13 @@ export default function App({ studio }: { studio: Studio }) {
         setComponents((list) => [...list, component]);
       }} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
-    animation={animations[selected]} uses={element.type === 'group' ? componentUses(projects, element.componentId) : undefined}
-    onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
+    animation={animations[selected]} onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement}
     onDeselect={() => setSelected(null)}
-    onEditComponent={draft ? undefined : (id) => {
-      const c = components.find((item) => item.id === id);
-      if (c) { openComponent(c, shiftCues(scene.subtitles ?? [], animations[selected].start)); }
+    onEditComponent={draft || element.type !== 'group' ? undefined : () => {
+      // The copy's own drawing; the library's default motion if it has one.
+      const motion = components.find((item) => item.id === element.componentId)?.animation;
+      openComponent({ id: element.id, name: element.name, size: element.size, elements: element.elements, ...(motion ? { animation: motion } : {}) },
+        shiftCues(scene.subtitles ?? [], animations[selected].start), { projectId: project.id, scene: sceneIndex, index: selected });
     }}
     insideCount={draft ? 0 : shapesInside(sceneElements, selected).length}
     sceneMs={draft ? undefined : sceneDuration(scene)}
@@ -628,7 +639,7 @@ export default function App({ studio }: { studio: Studio }) {
           onCreate={createProject} onRename={(name) => updateProject({ ...project, name })} onDelete={deleteProject}
           onAiLesson={() => { createProject(); pickTool(Tool.Lesson); }} />}
         componentName={draft?.name ?? ''} componentSize={project.size}
-        componentUses={draft ? componentUses(projects, draft.id) : 0}
+        componentUses={draft ? componentUses(projects, draft.id) : 0} editingCopy={!!editCopy}
         onComponentName={(name) => { if (draft) { setDraft({ ...draft, name }); } }}
         onPrev={() => goScene(sceneIndex - 1)} onNext={() => goScene(sceneIndex + 1)}
         onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}

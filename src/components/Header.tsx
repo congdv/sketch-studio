@@ -13,6 +13,8 @@ interface Props {
   componentName: string;
   componentSize: [number, number];
   componentUses: number;
+  // Editing one placed copy, not the library item.
+  editingCopy: boolean;
   onComponentName: (name: string) => void;
   onPrev: () => void;
   onNext: () => void;
@@ -75,9 +77,10 @@ export function Header(p: Props) {
       <button type="button" className={`roundBtn ${p.componentPlaying ? 'filled' : ''}`} title="Play the component (Space)"
         onClick={p.onPlayComponent}>{p.componentPlaying ? '❚❚' : '▶'}</button>
       <div className="spacer" />
-      <div className="headNote">{p.componentUses ? `Used ${p.componentUses} times · saving updates every copy` : 'Not placed yet'}</div>
+      <div className="headNote">{p.editingCopy ? 'One copy · the library stays as it is'
+        : p.componentUses ? `Used ${p.componentUses} times · saving updates every linked copy` : 'Not placed yet'}</div>
       <Button variant={Variant.Text} onClick={p.onDiscard}>Discard draft</Button>
-      <Button variant={Variant.Success} onClick={p.onSave}>✓ Save component &amp; return</Button>
+      <Button variant={Variant.Success} onClick={p.onSave}>{p.editingCopy ? '✓ Save this copy & return' : '✓ Save component & return'}</Button>
     </>}
   </header>;
 }
