@@ -9,7 +9,7 @@ import type { Pattern } from "./components/FillPattern";
 import { regionAt } from "./engine/region";
 import { DEFAULT_ANGLE, DEFAULT_GAP, FillStyle } from "./engine/hatch";
 import { strokeToPath } from "./engine/stroke";
-import { appendTimed, appearTogether, elementAnimations, elementOrder, fitScene, retime, sceneDuration } from "./engine/timeline";
+import { appendTimed, appearTogether, shiftTiming, elementAnimations, elementOrder, fitScene, retime, sceneDuration } from "./engine/timeline";
 import { moveElement, restyle } from './engine/geometry';
 import { TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
@@ -60,6 +60,9 @@ const DEFAULT_PEN_WIDTH = 4;
 const DISK_NOTE_MS = 4000;
 // Nudge for a paste into the scene the shapes came from, so the copy isn't hidden under them.
 const PASTE_NUDGE = 20;
+// Alt+arrow moves selected shapes in time by this much; with Shift, the bigger step.
+const SHIFT_SMALL_MS = 1000;
+const SHIFT_BIG_MS = 5000;
 const PLAY_LEAD_IN_MS = 300;
 const END_SLACK_MS = 50;
 const MAX_CANVAS = 4000;
@@ -555,6 +558,14 @@ export default function App({ studio }: { studio: Studio }) {
         return;
       }
 
+      // Alt+←/→ moves the selected shapes 1 s earlier/later; with Shift, 5 s.
+      if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && selected !== null && (mode === Mode.Edit || mode === Mode.Component)) {
+        e.preventDefault();
+        const step = (e.shiftKey ? SHIFT_BIG_MS : SHIFT_SMALL_MS) * (e.key === 'ArrowLeft' ? -1 : 1);
+        updateScene({ ...scene, elements: shiftTiming(scene, picked.length > 1 ? picked : [selected], step) });
+        return;
+      }
+
       // Cmd/Ctrl+C copies the selected shapes; Cmd/Ctrl+V pastes them into this scene.
       if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && (mode === Mode.Edit || mode === Mode.Component)) {
         if (window.getSelection()?.toString()) { return; }
@@ -639,6 +650,7 @@ export default function App({ studio }: { studio: Studio }) {
       onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
       starts={picked.map((i) => animations[i].start)}
       onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })}
+      onShift={(deltaMs) => updateScene({ ...scene, elements: shiftTiming(scene, picked, deltaMs) })}
       onStyle={(patch) => updateScene({ ...scene, elements: restyle(scene.elements, picked, patch) })}
       sharedGroup={draft ? sharedGroupName : undefined}
       onSimpleGroup={draft ? () => updateScene({ ...scene, elements: groupParts(scene.elements, picked) }) : undefined}

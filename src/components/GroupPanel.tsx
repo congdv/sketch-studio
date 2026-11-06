@@ -7,6 +7,7 @@ import { Variant } from './variant';
 
 const MS_PER_SECOND = 1000;
 const STEP_S = 0.1;
+const DEFAULT_SHIFT_S = 2;
 const DEFAULT_WIDTH = 3;
 const MAX_WIDTH = 20;
 const FILLED = new Set(['rect', 'ellipse', 'polygon']);
@@ -24,6 +25,8 @@ interface Props {
   // Effective start (ms) of each picked shape.
   starts: number[];
   onTogether: (startMs?: number) => void;
+  // Move all picked shapes later (+ms) or earlier (-ms), gaps kept.
+  onShift: (deltaMs: number) => void;
   onStyle: (patch: StylePatch) => void;
   // Component editor: tag picked parts as one group, or split the group they share.
   sharedGroup?: string;
@@ -38,12 +41,16 @@ interface Props {
 }
 
 // Several shapes picked with Shift or Cmd: group them into one component.
-export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onCopy, onClear }: Props) {
+export function GroupPanel({ elements, starts, onGroup, onTogether, onShift, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onCopy, onClear }: Props) {
   const firstText = elements.find((e) => e.type === 'text');
   const [name, setName] = useState(firstText?.type === 'text' ? firstText.text : 'Group');
   // Name last added to the library, so the button confirms it once.
   const [added, setAdded] = useState('');
   const together = starts.every((t) => t === starts[0]);
+  // How far "Move in time" moves the picked shapes, as typed (seconds).
+  const [shiftBy, setShiftBy] = useState(String(DEFAULT_SHIFT_S));
+  const shiftSeconds = Number(shiftBy);
+  const shiftMs = Number.isFinite(shiftSeconds) && shiftSeconds > 0 ? Math.round(shiftSeconds * MS_PER_SECOND) : 0;
 
   // What the style controls apply to.
   const drawn = elements.filter((e) => e.type !== 'text' && e.type !== 'group');
@@ -96,6 +103,19 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onStyle, sha
         <Button variant={Variant.Ghost} onClick={() => onTogether()}>⇉ Earliest</Button>
       </div>
       <span className="hint">Type a time and press Enter to start all picked shapes then, or use the earliest of their starts. Each keeps its own entrance and length.</span>
+    </Card>
+
+    <Card title="Move in time">
+      <div className="grid2">
+        <label className="field"><span className="fieldLabel">By (s)</span>
+          <input className="input" type="number" aria-label="Seconds to move picked shapes" min={STEP_S} step={STEP_S}
+            value={shiftBy} onChange={(e) => setShiftBy(e.target.value)} /></label>
+        <div className="btnRow">
+          <Button variant={Variant.Ghost} disabled={!shiftMs} onClick={() => onShift(-shiftMs)}>◀ Earlier</Button>
+          <Button variant={Variant.Ghost} disabled={!shiftMs} onClick={() => onShift(shiftMs)}>Later ▶</Button>
+        </div>
+      </div>
+      <span className="hint">Moves all picked shapes together and keeps their gaps. Shortcut: ⌥← / ⌥→ for 1s, ⌥⇧← / ⌥⇧→ for 5s.</span>
     </Card>
 
     {(drawn.length > 0 || texts.length > 0) && <Card title="Style">

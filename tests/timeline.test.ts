@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendTimed, appearTogether, compileTimeline, fitScene, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
+import { appendTimed, appearTogether, compileTimeline, shiftTiming, fitScene, elementAnimations, elementOrder, moveInOrder, motionAt, retime, sceneDuration } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
 const project: Project = { id:'test',name:'Test',size:[400,400],paper:'plain',scenes:[
@@ -220,4 +220,19 @@ test('a hachure fill is drawn as traced lines in its own colour', () => {
 test('hidden only affects editing: the video still draws the shape', () => {
   const p: Project = { id:'v',name:'V',size:[100,100],paper:'plain',scenes:[{duration:1000,caption:'',elements:[{type:'rect',x:10,y:10,w:20,h:20,stroke:'#123456',hidden:true}]}]};
   assert.ok(compileTimeline(p).frame(1000).includes('#123456'));
+});
+
+test('shiftTiming moves picked shapes later or earlier together, keeping their gaps', () => {
+  const a = (start: number) => ({ entrance: 'draw' as const, start, duration: 1000, motion: 'none' as const, amount: 3, period: 2000 });
+  const scene = { caption: '', duration: 20000, elements: [
+    { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10, animation: a(1000) },
+    { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10, animation: { ...a(3000), exit: 'fade' as const, exitStart: 6000, exitDuration: 500 } },
+    { type: 'rect' as const, x: 0, y: 0, w: 10, h: 10, animation: a(500) },
+  ] };
+  const later = shiftTiming(scene, [0, 1], 5000);
+  assert.deepEqual(later.map((e) => e.animation?.start), [6000, 8000, 500], 'only the picked ones move');
+  assert.equal(later[1].animation?.exitStart, 11000, 'their exits move with them');
+
+  const earlier = shiftTiming(scene, [0, 1], -2000);
+  assert.deepEqual(earlier.map((e) => e.animation?.start), [0, 2000, 500], 'stops at the scene start, gap kept');
 });

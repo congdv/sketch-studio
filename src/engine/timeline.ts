@@ -135,6 +135,18 @@ export function appearTogether(s: Scene, indexes: number[], startMs?: number): S
   return s.elements.map((e,i)=>indexes.includes(i)?{...e,animation:{...anims[i],start:Math.max(0,Math.min(length-anims[i].duration,start))}}:e);
 }
 
+// Move picked shapes later (+) or earlier (-) by deltaMs, together, so their gaps stay.
+// Earlier stops when the first one reaches the scene start. Exits move with them.
+export function shiftTiming(s: Scene, indexes: number[], deltaMs: number): SceneElement[] {
+  const anims=elementAnimations(s);
+  const delta=Math.max(deltaMs,-Math.min(...indexes.map(i=>anims[i].start)));
+  return s.elements.map((e,i)=>{
+    if(!indexes.includes(i)){return e;}
+    const a=anims[i];
+    return {...e,animation:{...a,start:a.start+delta,...(a.exitStart===undefined?{}:{exitStart:a.exitStart+delta})}};
+  });
+}
+
 // Add an element that comes in right after the latest one has finished, kept
 // inside the scene. Its own entrance style (e.g. a component's) is kept.
 export function appendTimed(s: Scene, element: SceneElement): Scene {
