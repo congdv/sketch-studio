@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentUses, groupComponent, partsOf, replaceParts, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
+import { componentUses, componentVariant, groupComponent, partsOf, replaceParts, shapesInside, parseComponent, placeComponent, syncComponent } from '../src/engine/components.ts';
 import { bounds, moveElement } from '../src/engine/geometry.ts';
+import type { DrawingComponent, GroupEl, Project } from '../src/engine/types.ts';
 
 const drawing = { id: 'server', name: 'Server', size: [200, 100], elements: [
   { type: 'rect', x: 10, y: 10, w: 180, h: 80, fill: 'lightBlue' },
@@ -130,4 +131,27 @@ test('component parts keep their fill style, angle and gap', () => {
 test('component parts keep their hidden flag', () => {
   const c = parseComponent({ id: 'h', name: 'H', size: [10, 10], elements: [{ type: 'rect', x: 0, y: 0, w: 5, h: 5, hidden: true }, { type: 'text', x: 0, y: 0, text: 'a', hidden: true }] });
   assert.deepEqual(c.elements.map((e) => e.hidden), [true, true]);
+});
+
+test('duplicating a placed component makes its own variation in the library', () => {
+  const source: DrawingComponent = { id: 'map', name: 'Map', size: [100, 100], elements: [{ type: 'rect', x: 0, y: 0, w: 10, h: 10 }] };
+  const placed = { ...placeComponent(source, [50, 60]), scale: 2, rotation: 15 };
+  const { component, copy } = componentVariant(placed, [source], 'map-2');
+  assert.equal(component.id, 'map-2');
+  assert.equal(component.name, 'Map copy');
+  assert.deepEqual(component.elements, source.elements);
+  assert.equal(copy.componentId, 'map-2', 'the copy points at the new component');
+  assert.deepEqual([copy.scale, copy.rotation], [2, 15], 'keeps its size and turn');
+
+  // Editing the original no longer touches the copy.
+  const project: Project = { id: 'p', name: 'P', size: [744, 860], paper: 'plain', scenes: [{ caption: '', elements: [placed, copy] }] };
+  const edited = syncComponent(project, { ...source, elements: [] });
+  assert.equal((edited.scenes[0].elements[0] as GroupEl).elements.length, 0);
+  assert.equal((edited.scenes[0].elements[1] as GroupEl).elements.length, 1);
+});
+
+test('variation names stay unique', () => {
+  const source: DrawingComponent = { id: 'a', name: 'Map', size: [10, 10], elements: [] };
+  const taken = [source, { ...source, id: 'b', name: 'Map copy' }];
+  assert.equal(componentVariant(placeComponent(source, [0, 0]), taken, 'c').component.name, 'Map copy 2');
 });

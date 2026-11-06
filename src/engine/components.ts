@@ -96,6 +96,26 @@ export function placeComponent(c: DrawingComponent, [x, y]: Point): GroupEl {
   return { ...structuredClone(c), type: 'group', componentId: c.id, x, y, scale: 1, rotation: 0 };
 }
 
+// "Map" -> "Map copy", then "Map copy 2", ... so library names stay unique.
+function copyName(name: string, library: DrawingComponent[]): string {
+  const taken = new Set(library.map((c) => c.name));
+  const base = `${name} copy`;
+  let candidate = base;
+  for (let n = 2; taken.has(candidate); n++) { candidate = `${base} ${n}`; }
+  return candidate;
+}
+
+// Duplicate a placed component as its own library component, so the two can
+// differ. The drawing comes from the library (or the copy itself if it's gone).
+export function componentVariant(placed: GroupEl, library: DrawingComponent[], id: string): { component: DrawingComponent; copy: GroupEl } {
+  const source = library.find((c) => c.id === placed.componentId);
+  const { animation, name, size, elements } = source ?? placed;
+  const component: DrawingComponent = { ...(animation && source ? { animation } : {}), id, name: copyName(name, library),
+    size: [...size], elements: structuredClone(elements) };
+  const copy: GroupEl = { ...structuredClone(placed), componentId: id, id, name: component.name };
+  return { component, copy };
+}
+
 // A copy keeps its place. If the component's canvas changed size, the copy is
 // rescaled to fit inside its old footprint.
 export function syncComponent(p: Project, c: DrawingComponent): Project {

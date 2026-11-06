@@ -22,7 +22,7 @@ import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { componentUses, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
+import { componentUses, componentVariant, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
 import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
@@ -348,7 +348,11 @@ export default function App({ studio }: { studio: Studio }) {
   function duplicateElement() {
     if (selected === null) { return; }
     const scene = project.scenes[sceneIndex];
-    const copy = moveElement(scene.elements[selected], 20, 20);
+    const original = scene.elements[selected];
+    // A component copy becomes its own library component, a variation to edit freely.
+    const variant = original.type === 'group' && !draft ? componentVariant(original, components, crypto.randomUUID()) : null;
+    if (variant) { setComponents((list) => [...list, variant.component]); }
+    const copy = moveElement(variant ? variant.copy : original, 20, 20);
     updateScene({ ...scene, elements: [...scene.elements, copy] });
     setSelected(scene.elements.length);
   }
