@@ -1,0 +1,85 @@
+import type { DrawingComponent, Project, Scene } from './types.ts';
+import { bounds, type Bounds } from './geometry.ts';
+import { captionBox } from './caption.ts';
+import { elementAnimations, sceneDuration } from './timeline.ts';
+import { sceneParts } from './components.ts';
+
+// Layout and timing problems in a project, for agents and `npm run studio -- check`.
+// File-format errors are caught earlier by the parsers; these are things that
+// load fine but look wrong in the video.
+
+const WORDS_PER_SECOND = 2.5;
+const MS_PER_SECOND = 1000;
+// Shapes may poke a little past the edge (rough strokes, arrow heads).
+const EDGE_SLACK = 4;
+const DEFAULT_TEXT_SIZE = 32;
+// Gaegu averages about 0.42 of the font size per character.
+const TEXT_WIDTH = 0.45;
+
+// Width of a line of text on the page. The CLI passes an exact measurer (the export renderer).
+export type MeasureText = (text: string, size: number, weight: number) => number;
+const estimate: MeasureText = (text, size) => text.length * size * TEXT_WIDTH;
+
+export interface Issue { scene: number; shape?: number; message: string }
+
+const overlaps = (a: Bounds, b: Bounds) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+// The caption shown at the bottom: the scene caption, or its longest CC line when CC replaces it.
+function captionText(project: Project, scene: Scene): string {
+  const cues = project.cc !== false ? scene.subtitles ?? [] : [];
+  if (!cues.length) { return scene.caption; }
+  return cues.reduce((long, c) => c.text.length > long.length ? c.text : long, '');
+}
+
+// What a shape really covers: text by its measured width, a component by the
+// parts it draws (its canvas is often bigger), anything else by its geometry.
+function boxOf(e: Scene['elements'][number], measure: MeasureText): Bounds {
+  if (e.type === 'group') {
+    const boxes = sceneParts([e]).map((part) => boxOf(part, measure));
+    if (!boxes.length) { return bounds(e); }
+    const x = Math.min(...boxes.map((b) => b.x));
+    const y = Math.min(...boxes.map((b) => b.y));
+    return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+  }
+  if (e.type !== 'text') { return bounds(e); }
+  const size = e.size ?? DEFAULT_TEXT_SIZE;
+  return { ...bounds(e), w: measure(e.text, size, e.weight ?? 400) };
+}
+
+function sceneIssues(project: Project, scene: Scene, n: number, library: DrawingComponent[], measure: MeasureText): Issue[] {
+  const issues: Issue[] = [];
+  const [w, h] = project.size;
+  const length = sceneDuration(scene);
+  const text = captionText(project, scene);
+  const caption = text ? captionBox(text, project.size, project.captionStyle) : null;
+  const animations = elementAnimations(scene);
+
+  if (!scene.elements.length && !scene.inherit) { issues.push({ scene: n, message: 'has no shapes' }); }
+
+  const words = (scene.narration ?? '').trim().split(/\s+/).filter(Boolean).length;
+  const spoken = words / WORDS_PER_SECOND * MS_PER_SECOND;
+  if (!scene.audio && spoken > length) {
+    issues.push({ scene: n, message: `narration needs about ${(spoken / MS_PER_SECOND).toFixed(1)}s but the scene is ${(length / MS_PER_SECOND).toFixed(1)}s` });
+  }
+
+  scene.elements.forEach((e, i) => {
+    const shape = i + 1;
+    const a = animations[i];
+    if (a.start + a.duration > length) { issues.push({ scene: n, shape, message: 'finishes drawing after the scene ends' }); }
+    if (e.type === 'group' && !library.some((c) => c.id === e.componentId)) {
+      issues.push({ scene: n, shape, message: `component "${e.name}" is not in the library` });
+    }
+    if (e.hidden) { return; }
+
+    const b = boxOf(e, measure);
+    if (b.x < -EDGE_SLACK || b.y < -EDGE_SLACK || b.x + b.w > w + EDGE_SLACK || b.y + b.h > h + EDGE_SLACK) {
+      issues.push({ scene: n, shape, message: 'goes off the page' });
+    }
+    if (caption && overlaps(b, caption)) { issues.push({ scene: n, shape, message: 'sits under the caption' }); }
+  });
+  return issues;
+}
+
+export function projectIssues(project: Project, library: DrawingComponent[], measure: MeasureText = estimate): Issue[] {
+  return project.scenes.flatMap((scene, i) => sceneIssues(project, scene, i + 1, library, measure));
+}

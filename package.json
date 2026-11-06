@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "studio": "node scripts/studio.ts",
     "preview": "vite preview"
   },
   "dependencies": {

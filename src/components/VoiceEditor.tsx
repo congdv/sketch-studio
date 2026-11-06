@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Rhythm, Scene, VoiceLine, VoiceSetup } from '../engine/types';
-import { RHYTHMS, lineKey, linesToCues, staleLines, syncLines } from '../engine/voice';
-import { fitScene, sceneDuration } from '../engine/timeline';
+import { RHYTHMS, lineKey, sceneWithVoice, staleLines, syncLines } from '../engine/voice';
 import { cloneSentence, cloneStatus, joinClips } from '../store/media';
 import { Button, Card } from './ui';
 import { Variant } from './variant';
@@ -75,9 +74,7 @@ export function VoiceEditor({ scene, sceneIndex, titles, voice, onScene, onGoSce
     setError(''); setWorking('join'); onBusy(true);
     try {
       const audio = await joinClips(lines.map((l) => l.clip!.id), voice.gap, `${titles[sceneIndex]} · voice`, controller.signal);
-      const next: Scene = { ...scene, lines, audio: { ...audio, volume: scene.audio?.volume ?? 1 }, subtitles: linesToCues(lines, voice.gap) };
-      const fitted = fitScene(next);
-      onScene({ ...next, duration: Math.max(sceneDuration(next), fitted.duration ?? 0) });
+      onScene(sceneWithVoice(scene, lines, audio, voice.gap));
     } catch (e) { setError(controller.signal.aborted ? 'Stopped.' : (e as Error).message); }
     finally { setWorking(null); onBusy(false); abort.current = null; }
   }

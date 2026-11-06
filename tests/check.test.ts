@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { projectIssues } from '../src/engine/check.ts';
+import type { Project, Scene } from '../src/engine/types.ts';
+
+const anim = (start: number, duration: number) => ({ entrance: 'draw' as const, start, duration, motion: 'none' as const, amount: 3, period: 2400 });
+const project = (scene: Partial<Scene>): Project => ({ id: 'p', name: 'P', size: [744, 860], paper: 'plain',
+  scenes: [{ caption: '', duration: 8000, elements: [], ...scene }] });
+const messages = (p: Project) => projectIssues(p, []).map((i) => i.message).join(' | ');
+
+test('a tidy scene has no issues', () => {
+  const p = project({ caption: 'Short', narration: 'A few words here.',
+    elements: [{ type: 'rect', x: 100, y: 100, w: 200, h: 150, animation: anim(0, 1000) }] });
+  assert.deepEqual(projectIssues(p, []), []);
+});
+
+test('shapes off the page or under the caption are flagged', () => {
+  const p = project({ caption: 'A caption at the bottom', elements: [
+    { type: 'rect', x: 700, y: 100, w: 200, h: 100 },
+    { type: 'rect', x: 100, y: 780, w: 200, h: 60 },
+  ] });
+  const text = messages(p);
+  assert.match(text, /off the page/);
+  assert.match(text, /caption/);
+});
+
+test('hidden shapes are not checked for layout', () => {
+  const p = project({ elements: [{ type: 'rect', x: 700, y: 100, w: 200, h: 100, hidden: true }] });
+  assert.doesNotMatch(messages(p), /off the page/);
+});
+
+test('timing past the scene end and long narration are flagged', () => {
+  const p = project({ duration: 4000, narration: Array(20).fill('word').join(' '),
+    elements: [{ type: 'rect', x: 100, y: 100, w: 50, h: 50, animation: anim(3500, 1000) }] });
+  const text = messages(p);
+  assert.match(text, /after the scene ends/);
+  assert.match(text, /narration/i);
+});
+
+test('components missing from the library and empty scenes are flagged', () => {
+  const group = { type: 'group' as const, componentId: 'gone', id: 'gone', name: 'Map', size: [100, 100] as [number, number],
+    x: 100, y: 100, scale: 1, rotation: 0, elements: [] };
+  assert.match(messages(project({ elements: [group] })), /not in the library/);
+  assert.match(messages(project({})), /no shapes/);
+});
+
+test('each issue says which scene and shape it is about', () => {
+  const [issue] = projectIssues(project({ elements: [{ type: 'rect', x: 900, y: 100, w: 20, h: 20 }] }), []);
+  assert.equal(issue.scene, 1);
+  assert.equal(issue.shape, 1);
+});
+
+test('text width comes from the measurer when given', () => {
+  const p = project({ elements: [{ type: 'text', x: 600, y: 100, text: 'Wide words', size: 40 }] });
+  assert.match(projectIssues(p, [], () => 300).map((i) => i.message).join(), /off the page/);
+  assert.equal(projectIssues(p, [], () => 100).length, 0);
+});
+
+test('a component is judged by what it draws, not its whole canvas', () => {
+  // A wide canvas with a small label in its left corner, placed near the right edge.
+  const group = { type: 'group' as const, componentId: 'c', id: 'c', name: 'Label', size: [400, 40] as [number, number],
+    x: 500, y: 100, scale: 1, rotation: 0, elements: [{ type: 'rect' as const, x: 0, y: 0, w: 100, h: 40 }] };
+  const library = [{ id: 'c', name: 'Label', size: [400, 40] as [number, number], elements: group.elements }];
+  assert.deepEqual(projectIssues(project({ elements: [group] }), library), []);
+});

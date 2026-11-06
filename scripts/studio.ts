@@ -1,0 +1,149 @@
+// Sketch Studio from the command line, for agents and people:
+//   npm run studio -- <command> [project] [options]
+// Reads studio-data/ directly. Only `voice` writes, and the open Studio page
+// picks that up by itself (live sync).
+
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { readStudio } from '../server/storage/files.ts';
+import { exportProject } from '../server/media/validate.ts';
+import { readAudio } from '../server/media/audio.ts';
+import { MEDIA_ROOT } from '../server/media/process.ts';
+import { measureText, renderPng } from '../server/media/render.ts';
+import { parseComponent } from '../src/engine/components.ts';
+import { projectIssues } from '../src/engine/check.ts';
+import { compileTimeline, sceneDuration } from '../src/engine/timeline.ts';
+import type { DrawingComponent, Project } from '../src/engine/types.ts';
+import { runVoice } from './voice.ts';
+
+const HELP = `Sketch Studio CLI
+
+  npm run studio -- projects                       list projects
+  npm run studio -- scenes <project>               scenes: length, shapes, narration, CC, voice
+  npm run studio -- components                     library components to reuse (name, size)
+  npm run studio -- check <project>                problems: file errors, off-page, under caption, timing
+  npm run studio -- frame <project> [options]      render PNG frames to look at
+      --scene <n|all>   scene number (default 1) or every scene
+      --at <seconds>    time inside the scene (default: its end, fully drawn)
+      --width <px>      image width (default 540; height is 16:9 portrait)
+      --out <path>      file, or folder for --scene all (default .studio-media/frames/)
+  npm run studio -- voice <project> [--scene <n>]  narrate with your cloned voice (Studio must be running)
+      --url <url>       Studio address (default http://localhost:5173)
+
+<project> is a project id or part of its name.`;
+
+const MS_PER_SECOND = 1000;
+const DEFAULT_WIDTH = 540;
+const PORTRAIT = 16 / 9;
+const FRAMES_DIR = join(MEDIA_ROOT, 'frames');
+const secs = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
+
+class UsageError extends Error {}
+
+async function load(): Promise<{ projects: Project[]; components: DrawingComponent[] }> {
+  const data = await readStudio();
+  const components = data.components.flatMap((c) => { try { return [parseComponent(c)]; } catch { return []; } });
+  return { projects: data.projects as Project[], components };
+}
+
+// A project by id, or by a unique part of its name.
+export function findProject(projects: Project[], query: string | undefined): Project {
+  if (!query) { throw new UsageError('Name a project (id or part of its name). See: npm run studio -- projects'); }
+  const exact = projects.find((p) => p.id === query);
+  if (exact) { return exact; }
+  const matches = projects.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+  if (matches.length === 1) { return matches[0]; }
+  if (!matches.length) { throw new UsageError(`No project matches "${query}"`); }
+  throw new UsageError(`"${query}" matches ${matches.length} projects:\n${matches.map((p) => `  ${p.id}  ${p.name}`).join('\n')}`);
+}
+
+function listProjects(projects: Project[]) {
+  for (const p of projects) {
+    const total = p.scenes.reduce((sum, s) => sum + sceneDuration(s), 0);
+    console.log(`${p.id}  ${p.name}  · ${p.scenes.length} scenes · ${secs(total)}`);
+  }
+}
+
+function listScenes(p: Project) {
+  console.log(`${p.name} (${p.id}) · canvas ${p.size.join('×')}`);
+  p.scenes.forEach((s, i) => {
+    const words = (s.narration ?? '').trim().split(/\s+/).filter(Boolean).length;
+    const parts = [`${secs(sceneDuration(s))}`, `${s.elements.length} shapes`, `${words} words`,
+      `${s.subtitles?.length ?? 0} CC lines`, s.audio ? `voice ${secs(s.audio.duration)}` : 'no voice'];
+    if (s.inherit) { parts.push('keeps last scene drawing'); }
+    console.log(`${i + 1}. ${s.title || s.caption || 'Untitled'}  · ${parts.join(' · ')}`);
+  });
+}
+
+function listComponents(components: DrawingComponent[]) {
+  for (const c of components) { console.log(`${c.name}  · ${c.size.map(Math.round).join("×")} · ${c.elements.length} parts · id ${c.id}`); }
+}
+
+// Exit code 1 when anything needs fixing, so agents can loop until clean.
+async function check(p: Project, components: DrawingComponent[]): Promise<number> {
+  try { exportProject(p); }
+  catch (e) { console.log(`✖ ${p.id}.json can't be used: ${(e as Error).message}`); return 1; }
+
+  const issues = projectIssues(p, components, measureText).map((i) => `scene ${i.scene}${i.shape ? `, shape ${i.shape}` : ''}: ${i.message}`);
+  for (const [i, s] of p.scenes.entries()) {
+    if (!s.audio) { continue; }
+    await readAudio(s.audio.id).catch(() => issues.push(`scene ${i + 1}: narration audio file is missing`));
+  }
+  if (!issues.length) { console.log(`✓ ${p.name}: no problems found`); return 0; }
+  for (const line of issues) { console.log(`• ${line}`); }
+  console.log(`${issues.length} problem${issues.length === 1 ? '' : 's'} in ${p.name}`);
+  return 1;
+}
+
+async function frames(p: Project, options: { scene?: string; at?: string; width?: string; out?: string }) {
+  const timeline = compileTimeline(p);
+  const width = Number(options.width ?? DEFAULT_WIDTH);
+  if (!Number.isFinite(width) || width < 100 || width > 2160) { throw new UsageError('--width must be 100–2160'); }
+  const height = Math.round(width * PORTRAIT);
+  const all = options.scene === 'all';
+  const numbers = all ? p.scenes.map((_, i) => i + 1) : [Number(options.scene ?? 1)];
+  if (numbers.some((n) => !Number.isInteger(n) || n < 1 || n > p.scenes.length)) {
+    throw new UsageError(`--scene must be 1–${p.scenes.length} or all`);
+  }
+
+  const folder = resolve(all && options.out ? options.out : FRAMES_DIR);
+  await mkdir(folder, { recursive: true });
+  for (const n of numbers) {
+    const entry = timeline.scenes[n - 1];
+    // Default: the last moment of the scene, when everything is drawn.
+    const at = options.at === undefined ? entry.duration - 1 : Math.min(entry.duration, Number(options.at) * MS_PER_SECOND);
+    if (!Number.isFinite(at) || at < 0) { throw new UsageError('--at must be seconds inside the scene'); }
+    const png = await renderPng(timeline.frame(entry.offset + at, width, height));
+    const name = `${p.id}-scene${n}${options.at === undefined ? '' : `-${options.at}s`}.png`;
+    const file = !all && options.out ? resolve(options.out) : join(folder, name);
+    await writeFile(file, png);
+    console.log(file);
+  }
+}
+
+async function main(argv: string[]): Promise<number> {
+  const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: {
+    scene: { type: 'string' }, at: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
+  } });
+  const [command, query] = positionals;
+  if (!command || command === 'help') { console.log(HELP); return 0; }
+
+  const { projects, components } = await load();
+  switch (command) {
+    case 'projects': listProjects(projects); return 0;
+    case 'components': listComponents(components); return 0;
+    case 'scenes': listScenes(findProject(projects, query)); return 0;
+    case 'check': return check(findProject(projects, query), components);
+    case 'frame': await frames(findProject(projects, query), values); return 0;
+    case 'voice': return runVoice(findProject(projects, query).id, values);
+    default: throw new UsageError(`Unknown command "${command}"\n\n${HELP}`);
+  }
+}
+
+if (import.meta.main) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e: Error) => {
+    console.error(e instanceof UsageError ? e.message : `Error: ${e.message}`);
+    process.exitCode = 2;
+  });
+}

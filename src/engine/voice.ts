@@ -1,4 +1,5 @@
-import type { Cue, Rhythm as RhythmName, RhythmVoice, VoiceLibrary, VoiceLine, VoiceProfile, VoiceSetup } from './types.ts';
+import type { Cue, Scene, SceneAudio, Rhythm as RhythmName, RhythmVoice, VoiceLibrary, VoiceLine, VoiceProfile, VoiceSetup } from './types.ts';
+import { fitScene, sceneDuration } from './timeline.ts';
 import { scriptCues } from './subtitles.ts';
 
 // Cloned voice: the narration is split into sentences, each spoken in a rhythm.
@@ -129,6 +130,21 @@ export function lineKey(line: VoiceLine, voice: VoiceSetup): string {
 
 export function staleLines(lines: VoiceLine[], voice: VoiceSetup): number[] {
   return lines.flatMap((l, i) => l.clip && l.clipKey === lineKey(l, voice) ? [] : [i]);
+}
+
+// What a voice run must do: sentences without an up-to-date clip, and the
+// rhythms among them that have no reference recording yet.
+export function voicePlan(lines: VoiceLine[], voice: VoiceSetup): { todo: number[]; missing: RhythmName[] } {
+  const todo = staleLines(lines, voice);
+  const missing = [...new Set(todo.map((i) => lines[i].rhythm))].filter((r) => !voice.rhythms[r].refId);
+  return { todo, missing };
+}
+
+// "Use in scene": the joined voice becomes the narration, CC lines follow the
+// clip lengths, and the scene grows if the voice is longer.
+export function sceneWithVoice(scene: Scene, lines: VoiceLine[], audio: SceneAudio, gap: number): Scene {
+  const next: Scene = { ...scene, lines, audio: { ...audio, volume: scene.audio?.volume ?? 1 }, subtitles: linesToCues(lines, gap) };
+  return { ...next, duration: Math.max(sceneDuration(next), fitScene(next).duration ?? 0) };
 }
 
 // CC lines timed from the real clip lengths, joined with `gap` ms between clips.

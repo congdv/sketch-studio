@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Rhythm, addVoice, copyVoice, defaultVoice, guessRhythm, lineKey, linesToCues, parseVoice, parseVoiceLibrary, readingScript, samplePace, RHYTHMS, splitSentences, staleLines, syncLines, voiceFor } from '../src/engine/voice.ts';
+import { Rhythm, addVoice, copyVoice, defaultVoice, guessRhythm, lineKey, linesToCues, parseVoice, parseVoiceLibrary, readingScript, samplePace, sceneWithVoice, voicePlan, RHYTHMS, splitSentences, staleLines, syncLines, voiceFor } from '../src/engine/voice.ts';
 import type { VoiceLine } from '../src/engine/types.ts';
 
 test('splitSentences keeps each sentence with its punctuation', () => {
@@ -104,4 +104,23 @@ test('samplePace makes each rhythm sound different, within speech limits', () =>
   }
   assert.ok(samplePace(Rhythm.Excited).rate > samplePace(Rhythm.Calm).rate, 'excited is faster than calm');
   assert.equal(new Set(paces.map((p) => `${p.rate}/${p.pitch}`)).size, paces.length, 'all different');
+});
+
+test('voicePlan lists sentences to make and rhythms with no reference clip', () => {
+  const voice = defaultVoice();
+  voice.rhythms.curious = { refId: 'r1', refText: 'Hi', speed: 1 };
+  const done: VoiceLine = { text: 'Why?', rhythm: Rhythm.Curious };
+  const lines: VoiceLine[] = [{ ...done, clip: { id: 'c', duration: 900 }, clipKey: lineKey(done, voice) },
+    { text: 'Why not?', rhythm: Rhythm.Curious }, { text: 'Wow!', rhythm: Rhythm.Excited }];
+  assert.deepEqual(voicePlan(lines, voice), { todo: [1, 2], missing: [Rhythm.Excited] });
+});
+
+test('sceneWithVoice sets narration, CC from clip lengths, and room for the voice', () => {
+  const lines: VoiceLine[] = [{ text: 'One.', rhythm: Rhythm.Calm, clip: { id: 'a', duration: 3000 } },
+    { text: 'Two.', rhythm: Rhythm.Calm, clip: { id: 'b', duration: 4000 } }];
+  const scene = { caption: '', duration: 2000, elements: [] };
+  const next = sceneWithVoice(scene, lines, { id: 'joined', duration: 7500, name: 'v', source: 'clone' as const, volume: 1 }, 500);
+  assert.equal(next.audio?.id, 'joined');
+  assert.deepEqual(next.subtitles?.map((c) => [c.start, c.end]), [[0, 3000], [3500, 7500]]);
+  assert.ok((next.duration ?? 0) >= 7500, 'scene grows to fit the voice');
 });
