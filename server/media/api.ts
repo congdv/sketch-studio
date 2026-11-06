@@ -6,6 +6,7 @@ import type { Plugin } from 'vite';
 import { createVoice,readAudio,saveAudio,joinAudio,joinMany } from './audio.ts';
 import { cloneLine,cloneStatus,stopClone } from '../voice/f5.ts';
 import { cancelExport,EXPORT_DIR,getExport,startExport,latestExport } from './export.ts';
+import { fileSlug } from '../../src/engine/filename.ts';
 
 async function body(req:IncomingMessage,max=2_000_000):Promise<Buffer>{
   const chunks:Buffer[]=[];let size=0;
@@ -13,7 +14,8 @@ async function body(req:IncomingMessage,max=2_000_000):Promise<Buffer>{
   return Buffer.concat(chunks);
 }
 
-async function serve(req:IncomingMessage,res:ServerResponse,path:string,type:string,download=false){
+// download: the file name to save as, or undefined to play inline.
+async function serve(req:IncomingMessage,res:ServerResponse,path:string,type:string,download?:string){
   const info=await stat(path);let start=0;let end=info.size-1;let status=200;
   if(req.headers.range){
     const match=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range);
@@ -23,7 +25,7 @@ async function serve(req:IncomingMessage,res:ServerResponse,path:string,type:str
   }
   res.writeHead(status,{'Content-Type':type,'Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'no-store',
     ...(status===206?{'Content-Range':`bytes ${start}-${end}/${info.size}`} :{}),
-    ...(download?{'Content-Disposition':'attachment; filename="sketch-studio-short.mp4"'}:{})});
+    ...(download?{'Content-Disposition':`attachment; filename="${download}"`}:{})});
   const stream=createReadStream(path,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
 }
 
@@ -91,7 +93,7 @@ export function mediaApi():Plugin{
         if(req.method==='DELETE'){cancelExport(value.id);json(200,{cancelled:true});return;}
         if(req.method==='GET'&&!job[2]){json(200,value);return;}
         if(req.method==='GET'&&job[2]&&value.status==='complete'){
-          await serve(req,res,join(EXPORT_DIR,`${value.id}.mp4`),'video/mp4',job[2]==='download');return;
+          await serve(req,res,join(EXPORT_DIR,`${value.id}.mp4`),'video/mp4',job[2]==='download'?`${fileSlug(value.name)}.mp4`:undefined);return;
         }
       }
       json(404,{error:'Media not found'});

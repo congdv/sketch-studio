@@ -4,6 +4,7 @@ import { mediaRequest,type ExportJob } from '../store/media';
 import { Button, Card } from './ui';
 import { Variant } from './variant';
 import { toSrt } from '../engine/subtitles';
+import { fileSlug } from '../engine/filename';
 
 const MAX_DURATION_MS=180000;
 
@@ -49,7 +50,7 @@ export function ExportPanel({project,duration}:{project:Project;duration:number}
     {project.scenes.some(s=>s.subtitles?.length)&&<Button variant={Variant.Ghost} onClick={()=>{
       // Subtitle file for YouTube's own captions, next to the burned-in ones.
       const url=URL.createObjectURL(new Blob([toSrt(project)],{type:'application/x-subrip'}));
-      const a=document.createElement('a');a.href=url;a.download=`${project.name||'captions'}.srt`;a.click();URL.revokeObjectURL(url);
+      const a=document.createElement('a');a.href=url;a.download=`${fileSlug(project.name)}.srt`;a.click();URL.revokeObjectURL(url);
     }}>⤓ Download captions (.srt)</Button>}
     <div role="status" className="error">{error||job?.error}</div>
   </>;
