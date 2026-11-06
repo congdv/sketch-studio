@@ -33,7 +33,10 @@ const SKETCH_SYSTEM = `You draw hand-drawn animated explainer scenes for Sketch 
 Return only the structured drawings requested by the schema: exactly one entry per script scene, in order.
 Use primitive shapes, not code, SVG markup or images. Do not repeat the caption; it is drawn for you.
 Canvas is 744 wide by 860 tall. Keep shapes inside x 40-704 and y 40-700; the bottom is reserved for the caption.
-Each scene: 3-15 elements that illustrate what the narration says. Open with a big text title.
+Each scene: 3-15 elements that illustrate what the narration says. Visual first: show the idea with library
+components and drawings (arrows for cause or flow, side-by-side for comparisons, maps for places). Text only
+labels: one short title (5 words or fewer) and 1-3 word labels, at most 12 words of text per scene. Never write
+narration sentences on screen; the voice says them.
 Each element has timing in seconds from the start of its scene: start, duration (0.4-3) and an entrance
 (draw for lines and diagrams, fade or slide for text, grow for objects). Time each element to the moment the
 narration mentions it, at about 2.5 spoken words per second. Use motion sway, pulse or spin only to draw

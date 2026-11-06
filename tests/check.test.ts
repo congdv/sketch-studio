@@ -63,3 +63,15 @@ test('a component is judged by what it draws, not its whole canvas', () => {
   const library = [{ id: 'c', name: 'Label', size: [400, 40] as [number, number], elements: group.elements }];
   assert.deepEqual(projectIssues(project({ elements: [group] }), library), []);
 });
+
+test('a scene that tells with text instead of showing is flagged', () => {
+  const text = (t: string, y: number) => ({ type: 'text' as const, x: 60, y, text: t, size: 32 });
+  const wordy = project({ elements: [text('Why the North is different', 120), text('Territories get power from Ottawa', 300),
+    text('Provinces get power from the Constitution', 400), { type: 'rect', x: 100, y: 450, w: 100, h: 100 }] });
+  assert.match(messages(wordy), /text/);
+
+  // A title plus a few short labels on a drawing is fine.
+  const visual = project({ elements: [text('Why the North?', 120), text('Ottawa', 300), text('Yukon', 400),
+    { type: 'rect', x: 100, y: 450, w: 100, h: 100 }] });
+  assert.doesNotMatch(messages(visual), /text/);
+});

@@ -13,6 +13,8 @@ const MS_PER_SECOND = 1000;
 // Shapes may poke a little past the edge (rough strokes, arrow heads).
 const EDGE_SLACK = 4;
 const DEFAULT_TEXT_SIZE = 32;
+// Visual first: words of loose text a scene may show (a title plus short labels).
+const MAX_SCREEN_WORDS = 12;
 // Gaegu averages about 0.42 of the font size per character.
 const TEXT_WIDTH = 0.45;
 
@@ -56,7 +58,13 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
 
   if (!scene.elements.length && !scene.inherit) { issues.push({ scene: n, message: 'has no shapes' }); }
 
-  const words = (scene.narration ?? '').trim().split(/\s+/).filter(Boolean).length;
+  const count = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+  const onScreen = scene.elements.reduce((sum, e) => sum + (e.type === 'text' && !e.hidden ? count(e.text) : 0), 0);
+  if (onScreen > MAX_SCREEN_WORDS) {
+    issues.push({ scene: n, message: `shows ${onScreen} words of text; show it with a drawing or component and let the narration say it (${MAX_SCREEN_WORDS} or fewer)` });
+  }
+
+  const words = count(scene.narration ?? '');
   const spoken = words / WORDS_PER_SECOND * MS_PER_SECOND;
   if (!scene.audio && spoken > length) {
     issues.push({ scene: n, message: `narration needs about ${(spoken / MS_PER_SECOND).toFixed(1)}s but the scene is ${(length / MS_PER_SECOND).toFixed(1)}s` });
