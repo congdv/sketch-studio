@@ -12,7 +12,6 @@ interface Props {
   sceneLabel: string;
   componentName: string;
   componentSize: [number, number];
-  componentUses: number;
   // Editing one placed copy, not the library item.
   editingCopy: boolean;
   onComponentName: (name: string) => void;
@@ -78,7 +77,7 @@ export function Header(p: Props) {
         onClick={p.onPlayComponent}>{p.componentPlaying ? '❚❚' : '▶'}</button>
       <div className="spacer" />
       <div className="headNote">{p.editingCopy ? 'One copy · the library stays as it is'
-        : p.componentUses ? `Used ${p.componentUses} times · saving updates every linked copy` : 'Not placed yet'}</div>
+        : 'Library item · placed copies keep their own drawing'}</div>
       <Button variant={Variant.Text} onClick={p.onDiscard}>Discard draft</Button>
       <Button variant={Variant.Success} onClick={p.onSave}>{p.editingCopy ? '✓ Save this copy & return' : '✓ Save component & return'}</Button>
     </>}

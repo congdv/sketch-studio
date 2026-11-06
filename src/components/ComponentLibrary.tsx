@@ -68,7 +68,7 @@ export function ComponentLibrary({ components, draft, onNew, onOpen, onPlace, on
     </Card>
 
     {!draft && <>
-      <span className="hint">Saved once, placed anywhere. Click Add or drag onto the page. Edit one to change every copy.</span>
+      <span className="hint">Saved once, placed anywhere. Click Add or drag onto the page. Editing one changes the library only; copies already placed stay as they are.</span>
       <div className="libCards">
         {components.map((c) => <article key={c.id} className="libCard" draggable={!busy} onDragStart={(e) => {
           e.dataTransfer.setData(COMPONENT_DRAG, c.id); e.dataTransfer.effectAllowed = 'copy';

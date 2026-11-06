@@ -22,7 +22,7 @@ import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./
 import { newProject } from "./store/projects";
 import { SaveState, startSaving, type Studio } from './store/studio';
 import { ComponentLibrary } from './components/ComponentLibrary';
-import { componentUses, componentVariant, saveCopy, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside, syncComponent } from './engine/components';
+import { componentVariant, saveCopy, sceneParts, groupComponent, parseComponent, partsOf, placeComponent, replaceParts, shapesInside } from './engine/components';
 import { RefineParts } from './components/RefineParts';
 import { GroupPanel } from './components/GroupPanel';
 import { PasteSvg } from './components/PasteSvg';
@@ -173,11 +173,10 @@ export default function App({ studio }: { studio: Studio }) {
         setComponents((list) => list.filter((c) => c.id !== u.id));
         return;
       }
-      // Placed copies embed their parts, so bring every project up to date too.
+      // Library only: copies already placed in scenes keep their own drawing.
       const c = u.item!;
       saver.acceptComponent(c);
       setComponents((list) => list.some((x) => x.id === c.id) ? list.map((x) => x.id === c.id ? c : x) : [...list, c]);
-      setProjects((list) => list.map((p) => syncComponent(p, c)));
       note(`↻ Updated from disk: ${c.name}`);
     });
     return () => { stop(); window.clearTimeout(timer); };
@@ -291,8 +290,8 @@ export default function App({ studio }: { studio: Studio }) {
       }
       const next = components.some((item) => item.id === c.id)
         ? components.map((item) => item.id === c.id ? c : item) : [...components, c];
+      // Saved to the library only; copies already placed in scenes stay as they are.
       setComponents(next);
-      setProjects((list) => list.map((p) => syncComponent(p, c)));
       closeComponent();
     } catch (e) { setSaveError((e as Error).message); }
   }
@@ -630,7 +629,7 @@ export default function App({ studio }: { studio: Studio }) {
 
   const banner = diskNote ? { text: diskNote, loud: true }
     : mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
-    : mode === Mode.Component ? { text: editCopy ? `❖ Editing this copy of ${draft?.name} · the library stays as it is` : `❖ Editing ${draft?.name} · changes apply to every linked copy`, loud: true }
+    : mode === Mode.Component ? { text: editCopy ? `❖ Editing this copy of ${draft?.name} · the library stays as it is` : `❖ Editing ${draft?.name} in the library · placed copies don't change`, loud: true }
     : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
     : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };
 
@@ -689,7 +688,7 @@ export default function App({ studio }: { studio: Studio }) {
           onCreate={createProject} onRename={(name) => updateProject({ ...project, name })} onDelete={deleteProject}
           onAiLesson={() => { createProject(); pickTool(Tool.Lesson); }} />}
         componentName={draft?.name ?? ''} componentSize={project.size}
-        componentUses={draft ? componentUses(projects, draft.id) : 0} editingCopy={!!editCopy}
+        editingCopy={!!editCopy}
         onComponentName={(name) => { if (draft) { setDraft({ ...draft, name }); } }}
         onPrev={() => goScene(sceneIndex - 1)} onNext={() => goScene(sceneIndex + 1)}
         onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}
