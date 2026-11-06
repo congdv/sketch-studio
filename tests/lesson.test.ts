@@ -117,3 +117,13 @@ test('a scene added with + starts blank, not drawing on the previous scene', () 
   assert.ok(!added.inherit, 'does not keep the last scene drawing');
   assert.deepEqual(added.elements, []);
 });
+
+test('parseSketch takes pop entrances and a one-off emphasis from the AI', () => {
+  const script = parseScript({ name: 'DNS', scenes: [scene()] });
+  const item = { shape: label, entrance: 'pop', start: 1, duration: 0.5, motion: 'none', emphasis: 'shake', emphasisAt: 3 };
+  const [[shown]] = parseSketch(script, { scenes: [{ elements: [item] }] });
+  assert.equal(shown.animation?.entrance, 'pop');
+  assert.deepEqual(shown.animation?.emphasis, { kind: 'shake', start: 3000, duration: 700 });
+  const [[plain]] = parseSketch(script, { scenes: [{ elements: [{ ...item, emphasis: 'none' }] }] });
+  assert.equal(plain.animation?.emphasis, undefined);
+});

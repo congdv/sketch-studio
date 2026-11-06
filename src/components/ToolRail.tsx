@@ -25,7 +25,7 @@ interface Props {
   inComponent: boolean;
   disabled: boolean;
   onTool: (tool: Tool) => void;
-  onAddShape: (type: ElementType) => void;
+  onAddShape: (type: ElementType | 'figure') => void;
 }
 
 // Left tool rail. Shape opens a flyout of shape types to add.
@@ -49,6 +49,8 @@ export function ToolRail({ tool, inComponent, disabled, onTool, onAddShape }: Pr
       <div className="fieldLabel">Add to {inComponent ? 'component' : 'scene'}</div>
       {SHAPES.map((type) => <button key={type} type="button" className="menuItem"
         onClick={() => { setFlyout(false); onAddShape(type); }}><span>{shapeGlyph(type)}</span>{shapeKind(type)}</button>)}
+      {!inComponent && <button type="button" className="menuItem" onClick={() => { setFlyout(false); onAddShape('figure'); }}>
+        <span>{shapeGlyph('figure')}</span>Stick figure</button>}
     </div>}
   </nav>;
 }

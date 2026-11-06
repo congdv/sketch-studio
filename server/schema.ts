@@ -1,3 +1,5 @@
+import { EMPHASES, ENTRANCES, MOTIONS } from '../src/engine/animation.ts';
+
 const num = { type: 'number' };
 const str = { type: 'string' };
 const point = { type: 'array', items: num, minItems: 2, maxItems: 2 };
@@ -30,8 +32,9 @@ export const SCRIPT_SCHEMA = object({
 // One new scene in the middle of a video, words only (duration in seconds).
 export const SCENE_SCHEMA = object({ title: str, caption: str, narration: str, duration: num });
 
-const ENTRANCE = { type: 'string', enum: ['draw', 'fade', 'grow', 'slide', 'none'] };
-const MOTION = { type: 'string', enum: ['none', 'sway', 'pulse', 'spin'] };
+const ENTRANCE = { type: 'string', enum: ENTRANCES };
+const MOTION = { type: 'string', enum: MOTIONS };
+const EMPHASIS = { type: 'string', enum: ['none', ...EMPHASES] };
 
 // Step 2: drawings for an approved script, one entry per scene. Each element
 // carries its timing in seconds. Library components are offered by exact name.
@@ -40,7 +43,7 @@ export function sketchSchema(componentNames: string[]) {
   if (componentNames.length) {
     shapes.push(object({ type: { type: 'string', const: 'component' }, name: { type: 'string', enum: componentNames }, x: num, y: num, scale: num }));
   }
-  const element = object({ shape: { anyOf: shapes }, entrance: ENTRANCE, start: num, duration: num, motion: MOTION });
+  const element = object({ shape: { anyOf: shapes }, entrance: ENTRANCE, start: num, duration: num, motion: MOTION, emphasis: EMPHASIS, emphasisAt: num });
   return object({
     scenes: { type: 'array', minItems: 1, maxItems: 12, items: object({ elements: { type: 'array', maxItems: 200, items: element } }) },
   });

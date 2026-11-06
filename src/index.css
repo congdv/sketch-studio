@@ -134,6 +134,14 @@ p { margin: 0; }
 .resizeHandle:hover { fill: var(--blue); }
 .pointHandle { fill: #fff; stroke: var(--blue); stroke-width: 2; cursor: move; }
 .pointHandle:hover { fill: var(--blue); }
+.moveGuide rect, .moveGuide line { fill: none; stroke: var(--green); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.moveGuide circle { fill: #fff; stroke: var(--green); stroke-width: 2; cursor: move; vector-effect: non-scaling-stroke; }
+.cameraFrame rect { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: 12 6; vector-effect: non-scaling-stroke; cursor: grab; pointer-events: stroke; }
+.cameraFrame circle { fill: #fff; stroke: var(--blue); stroke-width: 2; vector-effect: non-scaling-stroke; cursor: grab; }
+.cameraFrame circle:hover { fill: var(--blue); }
+.cameraKey { display: grid; gap: 6px; padding: 8px; border-radius: var(--radius-field); }
+.cameraKey.on { background: var(--blue-soft); }
+.moveGuide circle:hover { fill: var(--green); }
 .orderBadge { pointer-events: none; }
 .orderBadge rect { fill: var(--line); }
 .orderBadge text { fill: var(--ink); font-family: var(--font-body); font-weight: 800; }

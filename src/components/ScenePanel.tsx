@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CaptionStyle, Scene } from '../engine/types';
 import { CaptionStyleCard } from './CaptionStyleCard';
+import { CameraCard } from './CameraCard';
 import { fitScene, sceneDuration } from '../engine/timeline';
 import { ShapeList } from './ShapeList';
 import { Card, Stepper } from './ui';
@@ -27,10 +28,14 @@ interface Props {
   // Shapes waiting on the clipboard; pastes them into this scene.
   pasteCount?: number;
   onPaste?: () => void;
+  size: [number, number];
+  // Camera view being aimed on the stage.
+  cameraKey: number | null;
+  onCameraKey: (index: number | null) => void;
 }
 
 // Nothing selected: scene title, caption, length, shape list.
-export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound, onDelete, pasteCount = 0, onPaste }: Props) {
+export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionStyle, advanced, onScene, onSelect, onSound, onDelete, pasteCount = 0, onPaste, size, cameraKey, onCameraKey }: Props) {
   const length = sceneDuration(scene);
 
   // Automatic length becomes a fixed one only when the user changes it.
@@ -71,6 +76,8 @@ export function ScenePanel({ scene, index, count, ccOn, captionStyle, onCaptionS
         Paste {pasteCount} copied shape{pasteCount === 1 ? '' : 's'} (⌘V)</button>}
       <span className="hint">Click a shape on the page or a bar in the timeline to edit it. Drag rows to change the order.</span>
     </Card>
+
+    <CameraCard scene={scene} size={size} active={cameraKey} onActive={onCameraKey} onScene={onScene} />
 
     <button type="button" className="linkCard" onClick={onSound}>
       <span><MicIcon /> Narration · {audio}</span><span className="arrow">→</span>

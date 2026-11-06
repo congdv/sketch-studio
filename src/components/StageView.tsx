@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Stage } from "../engine/stage";
 import { bounds, type Bounds, boxBetween, elementsInBox, Corner, dragBox, hasCorners, locksAspect, resizeElement, resizeMany, unionBounds, moveElement, movePoint, insertPoint, removePoint, nearestSegment, shapePoints } from '../engine/geometry';
-import type { Point, SceneElement } from '../engine/types';
+import type { CameraKey, Point, SceneElement } from '../engine/types';
+import { cameraTransform, type CameraView } from '../engine/camera';
 import type { OrderMark } from '../engine/timeline';
 import { BadgeMode } from './badgeMode';
 import type { PenStyle } from '../engine/stroke';
@@ -20,6 +21,14 @@ const BADGE_PADDING = 12;
 const BADGE_FONT_PX = 12;
 const BADGE_TEXT_DROP = 4;
 const MS_PER_SECOND = 1000;
+
+// Same shape with its Move destination dragged by dx, dy.
+function moveDestination(element: SceneElement, dx: number, dy: number): SceneElement {
+  const a = element.animation;
+  if (!a?.move) { return element; }
+  const [bx, by] = a.move.by;
+  return { ...element, animation: { ...a, move: { ...a.move, by: [Math.round(bx + dx), Math.round(by + dy)] } } } as SceneElement;
+}
 
 function badgeLabel(mark: OrderMark, mode: BadgeMode): string {
   if (mode === BadgeMode.OrderTime) {
@@ -56,12 +65,20 @@ interface Props {
   onCaption?: () => void;
   // Drag on empty space to pick everything the box touches.
   onPickArea?: (indexes: number[], additive: boolean) => void;
+  // Camera view being aimed: its frame shows and drags to pan.
+  camera?: CameraKey;
+  onCamera?: (key: CameraKey) => void;
+  // Camera of the timeline frame on the stage (after a scrub), so clicks land on what's shown.
+  view?: CameraView;
 }
 
-export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onFillAt, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany, groupOf }: Props) {
+export function StageView({ ratio, onReady, size, sceneKey, elements, selected, picked = [], editing, marks, badgeMode, pen, onFillAt, onStroke, onSelect, onMove, onDropComponent, captionHit, onCaption, onPickArea, onMoveMany, groupOf, camera, onCamera, view }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Canvas units per screen pixel, so handles stay the same size on any canvas.
-  const [unit, setUnit] = useState(1);
+  const [screenUnit, setUnit] = useState(1);
+  // Overlay layer, zoomed like the frame on the stage; pointer maths go through it.
+  const layerRef = useRef<SVGGElement>(null);
+  const unit = screenUnit / (view?.zoom ?? 1);
   const stroke = useRef<Point[] | null>(null);
   const [live, setLive] = useState<Point[]>([]);
   const handleDrag = useRef<{ sceneKey: string; index: number; point: number; element: SceneElement } | null>(null);
@@ -72,6 +89,9 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
   const area = useRef<{ start: Point; additive: boolean } | null>(null);
   const [areaBox, setAreaBox] = useState<Bounds | null>(null);
   const resize = useRef<{ sceneKey: string; index: number; corner: Corner; from: Bounds; element: SceneElement } | null>(null);
+  // Dragging where the selected shape glides to (its Move destination).
+  const moveDrag = useRef<{ sceneKey: string; index: number; start: Point; element: SceneElement } | null>(null);
+  const cameraDrag = useRef<{ sceneKey: string; start: Point; key: CameraKey } | null>(null);
 
   useEffect(() => {
     if (svgRef.current) {
@@ -90,10 +110,15 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     return () => observer.disconnect();
   }, [size]);
 
-  function point(e: PointerEvent<SVGSVGElement>): Point {
-    const svg = e.currentTarget;
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+  // Screen point to page coordinates, through the camera when the stage is zoomed.
+  function pagePoint(e: { clientX: number; clientY: number; currentTarget: SVGSVGElement }): Point {
+    const ctm = (layerRef.current ?? e.currentTarget).getScreenCTM()!;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     return [p.x, p.y];
+  }
+
+  function point(e: PointerEvent<SVGSVGElement>): Point {
+    return pagePoint(e);
   }
 
   function start(e: PointerEvent<SVGSVGElement>) {
@@ -102,6 +127,16 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
     if (pen) {
       stroke.current = [point(e)];
       setLive(stroke.current);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    if ((e.target as SVGElement).closest('[data-camera]') && camera) {
+      cameraDrag.current = { sceneKey, start: point(e), key: camera };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    if ((e.target as SVGElement).closest('[data-move]') && selected !== null) {
+      moveDrag.current = { sceneKey, index: selected, start: point(e), element: structuredClone(elements[selected]) };
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
@@ -163,10 +198,10 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
       return;
     }
 
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
-    const near = nearestSegment(elements[selected], [p.x, p.y]);
+    const p = pagePoint(e);
+    const near = nearestSegment(elements[selected], p);
     if (near && near.distance <= INSERT_DISTANCE_PX * unit) {
-      onMove(selected, insertPoint(elements[selected], near.index, [p.x, p.y]));
+      onMove(selected, insertPoint(elements[selected], near.index, p));
     }
   }
 
@@ -204,8 +239,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             const id = e.dataTransfer.getData(COMPONENT_DRAG);
             if (!id || !onDropComponent) { return; }
             e.preventDefault();
-            const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
-            onDropComponent(id, [p.x, p.y]);
+            onDropComponent(id, pagePoint(e));
           }}
           aria-label="Visual canvas editor" onPointerDown={start}
           onPointerMove={(e) => {
@@ -232,6 +266,20 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               onMove(index, resizeElement(element, from, to));
               return;
             }
+            if (cameraDrag.current && onCamera) {
+              if (cameraDrag.current.sceneKey !== sceneKey) { cameraDrag.current = null; return; }
+              const { start: [sx, sy], key } = cameraDrag.current;
+              const [x, y] = point(e);
+              onCamera({ ...key, x: key.x + x - sx, y: key.y + y - sy });
+              return;
+            }
+            if (moveDrag.current) {
+              if (moveDrag.current.sceneKey !== sceneKey) { moveDrag.current = null; return; }
+              const { index, start: [sx, sy], element } = moveDrag.current;
+              const [x, y] = point(e);
+              onMove(index, moveDestination(element, x - sx, y - sy));
+              return;
+            }
             if (handleDrag.current) {
               if (handleDrag.current.sceneKey !== sceneKey) { handleDrag.current = null; return; }
               const { index, point: pointIndex, element } = handleDrag.current;
@@ -250,12 +298,13 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
             const { index, start: [sx, sy], element } = drag.current;
             onMove(index, moveElement(element, x - sx, y - sy));
           }}
-          onPointerUp={(e) => { finishArea(point(e)); groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; finishStroke(); }}
-          onPointerCancel={() => { area.current = null; setAreaBox(null); groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; stroke.current = null; setLive([]); }}
-          onLostPointerCapture={() => { groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; }}
+          onPointerUp={(e) => { finishArea(point(e)); groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; moveDrag.current = null; cameraDrag.current = null; finishStroke(); }}
+          onPointerCancel={() => { area.current = null; setAreaBox(null); groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; moveDrag.current = null; cameraDrag.current = null; stroke.current = null; setLive([]); }}
+          onLostPointerCapture={() => { groupResize.current = null; groupDrag.current = null; drag.current = null; handleDrag.current = null; resize.current = null; moveDrag.current = null; cameraDrag.current = null; }}
           onDoubleClick={editPoints}>
           {captionHit && onCaption && <rect data-caption x={captionHit.x} y={captionHit.y} width={captionHit.w} height={captionHit.h}
             className="captionHit" role="button" aria-label="Caption style" />}
+          <g ref={layerRef} transform={view ? cameraTransform(view, size) : undefined}>
           {elements.map((el, i) => {
             // Hidden shapes can't be clicked on the stage; pick them in the list.
             if (el.hidden) { return null; }
@@ -271,6 +320,12 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
                 }
               }} />;
           })}
+          {camera && <g className="cameraFrame">
+            {/* Only the edge and the centre handle grab, so shapes inside stay clickable. */}
+            <rect data-camera x={camera.x - size[0] / camera.zoom / 2} y={camera.y - size[1] / camera.zoom / 2}
+              width={size[0] / camera.zoom} height={size[1] / camera.zoom} />
+            <circle data-camera cx={camera.x} cy={camera.y} r={HANDLE_RADIUS_PX * 1.5 * unit} aria-label="Drag to aim the camera" />
+          </g>}
           {areaBox && <rect className="areaBox" x={areaBox.x} y={areaBox.y} width={areaBox.w} height={areaBox.h} pointerEvents="none" />}
           {pen && live.length > 1 && <polyline points={live.map((p) => p.join(',')).join(' ')} fill="none"
             stroke={resolveColor(pen.color)} strokeWidth={pen.width} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
@@ -286,6 +341,17 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               {corners.map(([corner, x, y]) => <rect key={corner} data-corner={corner} x={x - side / 2} y={y - side / 2}
                 width={side} height={side} className="resizeHandle" style={{ cursor: CORNER_CURSOR[corner] }} />)}
             </>;
+          })()}
+          {!pen && selected !== null && picked.length <= 1 && elements[selected]?.animation?.move && (() => {
+            // Where the shape glides to: dashed ghost box, path and a handle to drag.
+            const b = bounds(elements[selected]);
+            const [dx, dy] = elements[selected].animation!.move!.by;
+            const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
+            return <g className="moveGuide">
+              <rect x={b.x + dx} y={b.y + dy} width={b.w} height={b.h} pointerEvents="none" />
+              <line x1={cx} y1={cy} x2={cx + dx} y2={cy + dy} pointerEvents="none" />
+              <circle data-move cx={cx + dx} cy={cy + dy} r={HANDLE_RADIUS_PX * 1.5 * unit} aria-label="Drag to set where it moves to" />
+            </g>;
           })()}
           {/* Point handles last, so they win over resize corners where they overlap. */}
           {!pen && selected !== null && picked.length <= 1 && shapePoints(elements[selected])?.map(([x, y], i) =>
@@ -305,6 +371,7 @@ export function StageView({ ratio, onReady, size, sceneKey, elements, selected, 
               <text x={b.x + width / 2} y={b.y + BADGE_TEXT_DROP * unit} textAnchor="middle" fontSize={BADGE_FONT_PX * unit}>{label}</text>
             </g>;
           })}
+          </g>
         </svg>
       )}
     </div>

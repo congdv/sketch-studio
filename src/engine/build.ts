@@ -2,7 +2,8 @@ import type { Options } from "roughjs/bin/core";
 import type { RoughSVG } from "roughjs/bin/svg";
 import { NO_COLOR, PALETTE, resolveColor } from "./palette";
 import { fillOptions } from "./hatch";
-import type { ArrowEl, SceneElement, TextEl } from "./types";
+import type { ArrowEl, FigureEl, SceneElement, TextEl } from "./types";
+import { figureSkeleton } from "./figure";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const DEFAULT_WIDTH = 3;
@@ -11,7 +12,7 @@ const DEFAULT_TEXT_SIZE = 32;
 const ARROW_HEAD = 22;
 const ARROW_SPREAD = Math.PI / 7;
 
-type Styled = Extract<SceneElement, { stroke?: string }>;
+type Styled = Exclude<Extract<SceneElement, { stroke?: string }>, FigureEl>;
 
 export function svgEl(tag: string, attrs: Record<string, string | number> = {}): SVGElement {
   const el = document.createElementNS(SVG_NS, tag);
@@ -59,6 +60,17 @@ function arrow(rc: RoughSVG, e: ArrowEl): SVGElement {
   return g;
 }
 
+// Editor view of a stick figure: standing, before any action.
+const FIGURE_REST_MS = -1;
+function figure(rc: RoughSVG, e: FigureEl): SVGElement {
+  const opts: Options = { stroke: resolveColor(e.stroke, PALETTE.ink), strokeWidth: e.width ?? DEFAULT_WIDTH, roughness: e.rough ?? DEFAULT_ROUGH };
+  const s = figureSkeleton(e, FIGURE_REST_MS);
+  const g = svgEl("g");
+  g.appendChild(rc.ellipse(s.head.cx, s.head.cy, s.head.r * 2, s.head.r * 2, opts));
+  [s.torso, ...s.limbs].forEach((points) => g.appendChild(rc.linearPath(points, opts)));
+  return g;
+}
+
 function label(e: TextEl): SVGElement {
   return textNode(e.x, e.y, e.text, e.size ?? DEFAULT_TEXT_SIZE, resolveColor(e.color, PALETTE.ink), e.weight);
 }
@@ -88,6 +100,8 @@ export function buildElement(rc: RoughSVG, e: SceneElement): SVGElement | null {
       return arrow(rc, e);
     case "text":
       return label(e);
+    case "figure":
+      return figure(rc, e);
     default:
       return null;
   }

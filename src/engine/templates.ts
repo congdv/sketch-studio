@@ -1,4 +1,4 @@
-import type { ElementType, SceneElement } from "./types";
+import type { ElementType, FigureEl, SceneElement } from "./types";
 
 export const TEMPLATES: Record<ElementType, SceneElement> = {
   rect: { type: "rect", x: 100, y: 100, w: 120, h: 80, stroke: "blue", fill: "lightBlue" },
@@ -9,3 +9,6 @@ export const TEMPLATES: Record<ElementType, SceneElement> = {
   path: { type: "path", points: [[100, 100], [140, 140], [180, 100]], stroke: "ink" },
   text: { type: "text", x: 100, y: 100, text: "Label", size: 32, color: "ink" },
 };
+
+// Stick figure: scenes only (components can't hold figures).
+export const FIGURE_TEMPLATE: FigureEl = { type: "figure", x: 200, y: 420, height: 180, stroke: "ink", actions: [] };

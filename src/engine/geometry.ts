@@ -1,12 +1,25 @@
-import type { Point, SceneElement } from './types.ts';
+import type { MorphShape, Point, SceneElement } from './types.ts';
+import { figureBounds } from './figure.ts';
 
 export interface Bounds { x: number; y: number; w: number; h: number }
 
+// A morphing shape's target follows every move and resize of the shape.
+function withMorph(e: SceneElement, change: (to: SceneElement) => SceneElement): SceneElement {
+  const m = e.animation?.morph;
+  if (!m) { return e; }
+  return { ...e, animation: { ...e.animation!, morph: { ...m, to: change(m.to as SceneElement) as MorphShape } } } as SceneElement;
+}
+
 export function moveElement(e: SceneElement, dx: number, dy: number): SceneElement {
+  return withMorph(moveShape(e, dx, dy), (to) => moveShape(to, dx, dy));
+}
+
+function moveShape(e: SceneElement, dx: number, dy: number): SceneElement {
   const shift = ([x, y]: Point): Point => [x + dx, y + dy];
   switch (e.type) {
     case 'rect':
     case 'group':
+    case 'figure':
     case 'text': return { ...e, x: e.x + dx, y: e.y + dy };
     case 'ellipse': return { ...e, cx: e.cx + dx, cy: e.cy + dy };
     case 'line': return { ...e, x1: e.x1 + dx, y1: e.y1 + dy, x2: e.x2 + dx, y2: e.y2 + dy };
@@ -31,6 +44,7 @@ export function bounds(e: SceneElement): Bounds {
       const y = Math.min(...ys);
       return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
     }
+    case 'figure': return figureBounds(e);
     case 'rect': return { x: e.x, y: e.y, w: e.w, h: e.h };
     case 'ellipse': return { x: e.cx - e.w / 2, y: e.cy - e.h / 2, w: e.w, h: e.h };
     case 'text': {
@@ -116,7 +130,7 @@ const MIN_SIDE = 4;
 
 // Components and text scale evenly; stretching would distort them.
 export function locksAspect(e: SceneElement): boolean {
-  return e.type === 'group' || e.type === 'text';
+  return e.type === 'group' || e.type === 'text' || e.type === 'figure';
 }
 
 // New box when `corner` is dragged to `point`, optionally keeping proportions.
@@ -137,6 +151,10 @@ export function dragBox(from: Bounds, corner: Corner, [px, py]: Point, keepRatio
 
 // Map an element from its box `from` into box `to`. Stroke widths stay the same.
 export function resizeElement(e: SceneElement, from: Bounds, to: Bounds): SceneElement {
+  return withMorph(resizeShape(e, from, to), (target) => resizeShape(target, from, to));
+}
+
+function resizeShape(e: SceneElement, from: Bounds, to: Bounds): SceneElement {
   const sx = from.w ? to.w / from.w : 1;
   const sy = from.h ? to.h / from.h : 1;
   const map = ([x, y]: Point): Point => [to.x + (x - from.x) * sx, to.y + (y - from.y) * sy];
@@ -147,6 +165,7 @@ export function resizeElement(e: SceneElement, from: Bounds, to: Bounds): SceneE
     case 'arrow': return { ...e, from: map(e.from), to: map(e.to) };
     case 'polygon':
     case 'path': return { ...e, points: e.points.map(map) };
+    case 'figure': { const [x, y] = map([e.x, e.y]); return { ...e, x, y, height: e.height * sy }; }
     case 'text': {
       const s = sx;
       return { ...e, x: to.x + (e.x - from.x) * s, y: to.y + (e.y - from.y) * s, size: (e.size ?? 32) * s };

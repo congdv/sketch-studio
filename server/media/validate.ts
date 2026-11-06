@@ -3,6 +3,8 @@ import { parseAnimation } from '../../src/engine/animation.ts';
 import { compileTimeline } from '../../src/engine/timeline.ts';
 import { parseCues } from '../../src/engine/subtitles.ts';
 import { parseCaptionStyle } from '../../src/engine/caption.ts';
+import { parseCamera } from '../../src/engine/camera.ts';
+import { parseFigure } from '../../src/engine/figure.ts';
 import type { Project, SceneElement } from '../../src/engine/types.ts';
 import { UUID } from './process.ts';
 
@@ -28,13 +30,15 @@ export function exportProject(value:unknown):Project{
     const elements=s.elements.map((e):SceneElement=>{
       count+=e.type==='group'?e.elements?.length??1:1;
       if(count>2000){throw new Error('Project exceeds 2000 drawing parts');}
+      if(e.type==='figure'){return parseFigure(e);}
       if(e.type!=='group'){
         return parseComponent({id:'shape',name:'Shape',size:[400,400],elements:[e]}).elements[0];
       }
       if(![e.x,e.y,e.scale,e.rotation].every(Number.isFinite)||e.scale<0.05||e.scale>20||Math.abs(e.x)>10000||Math.abs(e.y)>10000||Math.abs(e.rotation)>10000){throw new Error('Invalid component transform');}
       return {...parseComponent(e),type:'group',componentId:String(e.componentId),x:e.x,y:e.y,scale:e.scale,rotation:e.rotation,animation:parseAnimation(e.animation)};
     });
-    return {...s,elements,...(s.subtitles===undefined?{}:{subtitles:parseCues(s.subtitles)})};
+    const camera=parseCamera(s.camera);
+    return {...s,elements,...(s.subtitles===undefined?{}:{subtitles:parseCues(s.subtitles)}),...(camera?{camera}:{})};
   });
   const captionStyle=parseCaptionStyle(p.captionStyle);
   const project={...p,scenes,...(captionStyle?{captionStyle}:{})};

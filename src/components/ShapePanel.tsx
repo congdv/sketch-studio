@@ -2,8 +2,10 @@ import { bounds, moveElement } from '../engine/geometry';
 import { NO_COLOR } from '../engine/palette';
 import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
+import { HighlightKind } from '../engine/highlight';
 import { MotionCard } from './MotionCard';
 import { FillPattern } from './FillPattern';
+import { FigureCard } from './FigureCard';
 import { DEFAULT_WEIGHT, TEXT_WEIGHTS, shapeGlyph, shapeKind, shapeName } from './shapeLabel';
 import { Card, Segmented, Swatches } from './ui';
 
@@ -28,6 +30,10 @@ interface Props {
   sceneMs?: number;
   cues?: Cue[];
   onPlay?: () => void;
+  // Add a hand-drawn circle or underline that draws in right after this shape.
+  onHighlight?: (kind: HighlightKind) => void;
+  // Morphing shape: put the shape it turns into back as its own shape.
+  onSplitMorph?: () => void;
 }
 
 // Number field in the "Place" grid: small label on the left.
@@ -40,7 +46,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onCopy, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues }: Props) {
+export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onCopy, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues, onHighlight, onSplitMorph }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -74,6 +80,7 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
           {num('W', element.w, (w) => onChange({ ...element, w }), 1)}
           {num('H', element.h, (h) => onChange({ ...element, h }), 1)}
         </>}
+        {element.type === 'figure' && num('Height', element.height, (height) => onChange({ ...element, height }), 20)}
         {element.type === 'group' && <>
           {num('Scale', element.scale, (scale) => onChange({ ...element, scale }), 0.05)}
           {num('Turn °', element.rotation, (rotation) => onChange({ ...element, rotation }))}
@@ -96,7 +103,7 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
         <span className="hint">Line colour · {element.stroke ?? 'ink'}</span>
         <Swatches label="Line colour" allowNone={FILL_TYPES.has(element.type)} value={element.stroke ?? 'ink'}
           onChange={(stroke) => onChange({ ...element, stroke })} />
-        {FILL_TYPES.has(element.type) && <>
+        {element.type !== 'figure' && FILL_TYPES.has(element.type) && <>
           <span className="hint">Fill · {element.fill ?? NO_COLOR}</span>
           <Swatches label="Fill colour" allowNone value={element.fill ?? NO_COLOR} onChange={(fill) => onChange({ ...element, fill })} />
           {(element.fill ?? NO_COLOR) !== NO_COLOR && <FillPattern value={element} onChange={(patch) => onChange({ ...element, ...patch })} />}
@@ -105,8 +112,20 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
       {POINT_TYPES.has(element.type) && <span className="hint">Drag a point to reshape. Double-click the line to add a point, a point to remove it.</span>}
     </Card>
 
+    {element.type === 'figure' && <FigureCard figure={element} shownAt={animation.start + animation.duration} sceneMs={sceneMs} onChange={onChange} />}
+
     <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay} sceneMs={sceneMs} cues={cues}
       onChange={(next) => onChange({ ...element, animation: next })} />
+
+    {onSplitMorph && <button type="button" className="btn btn-text" onClick={onSplitMorph}>⤳ Stop morphing · keep both shapes</button>}
+
+    {onHighlight && <Card title="Point at it">
+      <div className="btnRow">
+        <button type="button" className="btn btn-ghost" onClick={() => onHighlight(HighlightKind.Circle)}>◯ Circle it</button>
+        <button type="button" className="btn btn-ghost" onClick={() => onHighlight(HighlightKind.Underline)}>⎁ Underline</button>
+      </div>
+      <span className="hint">Adds a red mark that draws in right after this shape. Shake or jump it under Motion.</span>
+    </Card>}
 
     <div className="btnRow">
       <button type="button" className="btn btn-ghost" onClick={onDuplicate}>⧉ Duplicate</button>

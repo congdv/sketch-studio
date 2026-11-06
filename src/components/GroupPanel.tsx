@@ -27,6 +27,8 @@ interface Props {
   onTogether: (startMs?: number) => void;
   // Move all picked shapes later (+ms) or earlier (-ms), gaps kept.
   onShift: (deltaMs: number) => void;
+  // Two outline shapes picked: the earlier one turns into the later one.
+  onMorph?: () => void;
   onStyle: (patch: StylePatch) => void;
   // Component editor: tag picked parts as one group, or split the group they share.
   sharedGroup?: string;
@@ -41,7 +43,7 @@ interface Props {
 }
 
 // Several shapes picked with Shift or Cmd: group them into one component.
-export function GroupPanel({ elements, starts, onGroup, onTogether, onShift, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onCopy, onClear }: Props) {
+export function GroupPanel({ elements, starts, onGroup, onTogether, onShift, onMorph, onStyle, sharedGroup, onSimpleGroup, onUngroup, onAddToLibrary, onDelete, onCopy, onClear }: Props) {
   const firstText = elements.find((e) => e.type === 'text');
   const [name, setName] = useState(firstText?.type === 'text' ? firstText.text : 'Group');
   // Name last added to the library, so the button confirms it once.
@@ -117,6 +119,11 @@ export function GroupPanel({ elements, starts, onGroup, onTogether, onShift, onS
       </div>
       <span className="hint">Moves all picked shapes together and keeps their gaps. Shortcut: ⌥← / ⌥→ for 1s, ⌥⇧← / ⌥⇧→ for 5s.</span>
     </Card>
+
+    {onMorph && <Card title="Morph">
+      <Button variant={Variant.Ghost} className="wide" onClick={onMorph}>⤳ Turn the first into the second</Button>
+      <span className="hint">The shape that appears first bends into the other one's outline when that one would appear. They become one shape.</span>
+    </Card>}
 
     {(drawn.length > 0 || texts.length > 0) && <Card title="Style">
       {drawn.length > 0 && <>

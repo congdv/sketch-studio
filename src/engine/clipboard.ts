@@ -2,6 +2,7 @@ import type { Scene, SceneElement } from './types.ts';
 import { elementAnimations, sceneDuration } from './timeline.ts';
 import { moveElement } from './geometry.ts';
 import { sceneParts } from './components.ts';
+import { offsetElement } from './animation.ts';
 
 // Copy and paste shapes between scenes and projects (Cmd/Ctrl+C, Cmd/Ctrl+V).
 //   copy:  the picked shapes, in scene order, each with the timing it really had
@@ -28,7 +29,7 @@ export function pasteElements(scene: Scene, items: SceneElement[], { offset, int
   const timed = pieces.map((e) => {
     if (!e.animation) { return e; }
     const start = Math.max(0, Math.min(length - e.animation.duration, e.animation.start - first + after));
-    return { ...e, animation: { ...e.animation, start } };
+    return offsetElement(e, e.animation, start - e.animation.start);
   });
 
   return {

@@ -11,7 +11,7 @@ import { DEFAULT_ANGLE, DEFAULT_GAP, FillStyle } from "./engine/hatch";
 import { strokeToPath } from "./engine/stroke";
 import { appendTimed, appearTogether, shiftTiming, elementAnimations, elementOrder, fitScene, retime, sceneDuration } from "./engine/timeline";
 import { moveElement, restyle } from './engine/geometry';
-import { TEMPLATES } from "./engine/templates";
+import { FIGURE_TEMPLATE, TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
 import { usePlayback } from './components/usePlayback';
 import { NarrationPanel } from './components/NarrationPanel';
@@ -42,6 +42,9 @@ import { Header } from './components/Header';
 import { ToolRail } from './components/ToolRail';
 import { ScenePanel } from './components/ScenePanel';
 import { ShapePanel } from './components/ShapePanel';
+import { highlightFor } from './engine/highlight';
+import { cameraAt, fitCameraKey } from './engine/camera';
+import { canMorph, morphInto, splitMorph } from './engine/morph';
 import { ShapeList } from './components/ShapeList';
 import { MotionCard } from './components/MotionCard';
 import { Timeline } from './components/Timeline';
@@ -103,9 +106,17 @@ export default function App({ studio }: { studio: Studio }) {
   const drawing = draft ? { id: draft.id, name: draft.name, size: draft.size,
     elements: draft.scenes[0].elements,animation:draft.componentAnimation } as DrawingComponent : undefined;
 
-  const onPreview=useCallback((index:number|null,active:boolean)=>{
+  // Timeline frame on the stage (scrub or after play); null once the scene is redrawn for editing.
+  const [frameShown, setFrameShown] = useState<{ project: Project; time: number } | null>(null);
+  const onPreview=useCallback((index:number|null,active:boolean,frame?:{project:Project;time:number})=>{
     if(index!==null){setSceneIndex(index);}setPreviewing(active);
+    if(frame){setFrameShown(frame);}
   },[]);
+  // Redraw a scene fully drawn for editing (drops any timeline frame).
+  function showStatic(index: number) {
+    setFrameShown(null);
+    stage.current?.show(index, false);
+  }
   const playback=usePlayback(project,stage,onPreview);
   const componentPlay = useComponentPlay(stage);
 
@@ -220,6 +231,7 @@ export default function App({ studio }: { studio: Studio }) {
   }
 
   // Copied shapes, kept while switching scenes and projects. from: the scene they came from.
+  const [cameraKey, setCameraKey] = useState<{ key: string; index: number } | null>(null);
   const [clipboard, setClipboard] = useState<{ items: SceneElement[]; from: string } | null>(null);
 
   function copySelection() {
@@ -321,7 +333,7 @@ export default function App({ studio }: { studio: Studio }) {
     setPreviewing(false);
     setSelected(null);
     setSceneIndex(clamped);
-    stage.current?.show(clamped, false);
+    showStatic(clamped);
   }
 
   // Play the current scene only, from the playhead when it sits inside it.
@@ -350,7 +362,7 @@ export default function App({ studio }: { studio: Studio }) {
   function backToEdit() {
     playback.stop();
     setPreviewing(false);
-    stage.current?.show(sceneIndex, false);
+    showStatic(sceneIndex);
   }
 
   function startRecord() {
@@ -367,7 +379,7 @@ export default function App({ studio }: { studio: Studio }) {
   function selectElement(index: number | null, additive = false, exact = false) {
     playback.stop();
     setPreviewing(false);
-    stage.current?.show(sceneIndex, false);
+    showStatic(sceneIndex);
     if (index !== null) { setTool(Tool.Select); }
 
     // Shift/Cmd click toggles a shape in the multi-selection.
@@ -393,7 +405,7 @@ export default function App({ studio }: { studio: Studio }) {
     if (list.length <= 1) { selectElement(list[0] ?? null); return; }
     playback.stop();
     setPreviewing(false);
-    stage.current?.show(sceneIndex, false);
+    showStatic(sceneIndex);
     setTool(Tool.Select);
     setPicks({ key: sceneKey, list });
     setSelected(list[list.length - 1]);
@@ -501,9 +513,9 @@ export default function App({ studio }: { studio: Studio }) {
     setSelected(null);
   }
 
-  function addElement(type: ElementType) {
+  function addElement(type: ElementType | 'figure') {
     const scene = project.scenes[sceneIndex];
-    updateScene(appendTimed(scene, structuredClone(TEMPLATES[type])));
+    updateScene(appendTimed(scene, structuredClone(type === 'figure' ? FIGURE_TEMPLATE : TEMPLATES[type])));
     setTool(Tool.Select);
     selectElement(scene.elements.length);
   }
@@ -620,8 +632,12 @@ export default function App({ studio }: { studio: Studio }) {
   const marks = elementOrder(scene);
   const animations = elementAnimations(scene);
   const element = selected === null ? undefined : sceneElements[selected];
+  // Camera view being aimed: only in this scene, with no shape selected.
+  const activeCamera = !draft && selected === null && cameraKey?.key === sceneKey && scene.camera?.[cameraKey.index] ? cameraKey.index : null;
   const selectedCue = !draft && cuePick?.key === sceneKey && scene.subtitles?.[cuePick.index] ? cuePick.index : null;
   const picked = picks.key === sceneKey && selected !== null ? picks.list.filter((i) => i < sceneElements.length) : [];
+  // Components can't hold stick figures, so a pick with one can't become a component.
+  const pickedFigure = picked.some((i) => sceneElements[i].type === 'figure');
   const sceneTitle = scene.title || `Scene ${sceneIndex + 1}`;
   // Clickable caption area: the scene caption, or the first CC line when CC replaces it.
   const captionText = project.cc !== false && scene.subtitles?.length ? scene.subtitles[0].text : scene.caption;
@@ -646,15 +662,21 @@ export default function App({ studio }: { studio: Studio }) {
 
   const shapePanel = picked.length > 1
     ? <GroupPanel key={picked.join(',')} elements={picked.map((i) => sceneElements[i])} onDelete={deletePicked} onCopy={copySelection}
-      onClear={() => selectElement(null)} onGroup={draft ? undefined : (name) => groupPicked(picked, name)}
+      onClear={() => selectElement(null)} onGroup={draft || pickedFigure ? undefined : (name) => groupPicked(picked, name)}
       starts={picked.map((i) => animations[i].start)}
       onTogether={(startMs) => updateScene({ ...scene, elements: appearTogether(scene, picked, startMs) })}
       onShift={(deltaMs) => updateScene({ ...scene, elements: shiftTiming(scene, picked, deltaMs) })}
+      onMorph={!draft && picked.length === 2 && picked.every((i) => canMorph(sceneElements[i])) ? () => {
+        // The one that appears first turns into the other.
+        const [from, into] = [...picked].sort((a, b) => animations[a].start - animations[b].start || a - b);
+        updateScene(morphInto(scene, from, into));
+        selectElement(from > into ? from - 1 : from);
+      } : undefined}
       onStyle={(patch) => updateScene({ ...scene, elements: restyle(scene.elements, picked, patch) })}
       sharedGroup={draft ? sharedGroupName : undefined}
       onSimpleGroup={draft ? () => updateScene({ ...scene, elements: groupParts(scene.elements, picked) }) : undefined}
       onUngroup={draft ? (name) => updateScene({ ...scene, elements: ungroupParts(scene.elements, name) }) : undefined}
-      onAddToLibrary={(name) => {
+      onAddToLibrary={pickedFigure ? undefined : (name) => {
         const { component } = groupComponent(scene, picked, name, crypto.randomUUID());
         setComponents((list) => [...list, component]);
       }} />
@@ -669,8 +691,13 @@ export default function App({ studio }: { studio: Studio }) {
     }}
     insideCount={draft ? 0 : shapesInside(sceneElements, selected).length}
     sceneMs={draft ? undefined : sceneDuration(scene)}
+    onSplitMorph={draft || !element.animation?.morph ? undefined : () => updateScene(splitMorph(scene, selected))}
+    onHighlight={draft ? undefined : (kind) => {
+      setSelected(scene.elements.length);
+      updateScene({ ...scene, elements: [...scene.elements, highlightFor(scene, selected, kind)] });
+    }}
     cues={scene.subtitles}
-    onMakeComponent={draft ? undefined : () => {
+    onMakeComponent={draft || element.type === 'figure' ? undefined : () => {
       const inside = shapesInside(sceneElements, selected);
       const text = [selected, ...inside].map((i) => sceneElements[i]).find((e) => e.type === 'text');
       openComponent(groupPicked([selected, ...inside], text?.type === 'text' ? text.text : 'Drawing'));
@@ -714,6 +741,12 @@ export default function App({ studio }: { studio: Studio }) {
           elements={sceneElements} selected={selected} picked={picked}
           captionHit={draft ? undefined : captionHit} onCaption={openCaptionStyle} onPickArea={pickArea} onMoveMany={moveMany}
           groupOf={(i) => groupMembers(sceneElements, i)}
+          camera={activeCamera === null ? undefined : scene.camera?.[activeCamera]}
+          view={!draft && frameShown?.project === project ? cameraAt(scene.camera, frameShown.time, project.size) : undefined}
+          onCamera={(key) => {
+            if (activeCamera === null) { return; }
+            updateScene({ ...scene, camera: scene.camera?.map((k, i) => i === activeCamera ? fitCameraKey(key, project.size) : k) });
+          }}
           marks={marks} badgeMode={badgeMode}
           editing={!recording && !previewing && !busy && !componentPlay.playing} onSelect={selectElement} onMove={updateElement}
           onDropComponent={(id, point) => {
@@ -757,6 +790,7 @@ export default function App({ studio }: { studio: Studio }) {
               onScene={updateScene} onSelect={selectElement} onSound={() => pickTool(Tool.Sound)}
               onDelete={project.scenes.length > 1 ? deleteScene : undefined}
               pasteCount={clipboard?.items.length ?? 0} onPaste={pasteClipboard}
+              size={project.size} cameraKey={activeCamera} onCameraKey={(i) => setCameraKey(i === null ? null : { key: sceneKey, index: i })}
               advanced={<JsonEditor key={`project:${project.id}`} project={project} onChange={(next) => { setSelected(null); updateProject(next); }} />} />}
         </fieldset>
 
@@ -792,7 +826,7 @@ export default function App({ studio }: { studio: Studio }) {
         <fieldset disabled={mediaBusy} className="panelBody"
           hidden={draft ? !!element || tool === Tool.Library : tool !== Tool.Library}>
           <ComponentLibrary components={components} draft={drawing} onBusy={(working) => {
-            if (working) { playback.stop(); setPreviewing(false); stage.current?.show(sceneIndex, false); }
+            if (working) { playback.stop(); setPreviewing(false); showStatic(sceneIndex); }
             setGenerationBusy(working);
           }}
             onNew={() => { openComponent({ id: crypto.randomUUID(), name: 'New component', size: [400, 400], elements: [] }); }}

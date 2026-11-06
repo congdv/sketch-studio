@@ -4,7 +4,8 @@ import type { Project } from '../engine/types';
 import type { Stage } from '../engine/stage';
 import { musicAt } from '../engine/music';
 
-export function usePlayback(project:Project,stage:RefObject<Stage|null>,onPreview:(index:number|null,playing:boolean)=>void){
+// onPreview also gets the frame on the stage (project, scene time), so the editor can line up with it.
+export function usePlayback(project:Project,stage:RefObject<Stage|null>,onPreview:(index:number|null,playing:boolean,frame?:{project:Project;time:number})=>void){
   const timeline=useMemo(()=>compileTimeline(project),[project]);
   const [playhead,setPlayhead]=useState({project,time:0,active:false});const [error,setError]=useState('');
   const time=playhead.project===project?playhead.time:0;const active=playhead.project===project&&playhead.active;
@@ -15,7 +16,7 @@ export function usePlayback(project:Project,stage:RefObject<Stage|null>,onPrevie
   function stop(){cancelAnimationFrame(frame.current);audio.current?.pause();music.current?.pause();setActive(false);onPreview(null,false);}
   function draw(t:number,playing:boolean){
     timeRef.current=t;setTime(t);const at=timeline.locate(t);
-    stage.current?.showFrame(timeline.frame(t));onPreview(at.index,playing);
+    stage.current?.showFrame(timeline.frame(t));onPreview(at.index,playing,{project,time:at.time});
     if(!playing){audio.current?.pause();music.current?.pause();return;}
     const clip=at.scene.audio;const id=clip?.id??'';
     if(id!==audioId.current){audio.current?.pause();audioId.current=id;audio.current=id?new Audio(`/api/media/audio/${id}`):null;}

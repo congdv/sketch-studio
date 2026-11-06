@@ -2,15 +2,20 @@ import rough from 'roughjs';
 import { svgPathProperties } from 'svg-path-properties';
 import type { Options } from 'roughjs/bin/core.js';
 import type { RoughGenerator } from 'roughjs/bin/generator.js';
-import type { ElementAnimation, Project, Scene, SceneElement, ShapeElement } from './types.ts';
+import type { ElementAnimation, FigureEl, Morph, MorphShape, Project, Scene, SceneElement, ShapeElement } from './types.ts';
 import { bounds } from './geometry.ts';
 import { resolveColor } from './palette.ts';
 import { animationTiming } from './timing.ts';
 import { cueAt } from './subtitles.ts';
 import { captionSvg } from './caption.ts';
 import { fillOptions } from './hatch.ts';
+import { elementEnd, offsetElement } from './animation.ts';
+import { cameraAt, cameraTransform } from './camera.ts';
+import { canMorph, morphOutline } from './outline.ts';
+import { figureSkeleton } from './figure.ts';
 
 const PAPER = '#f8f5ea';
+const CAMERA_CLIP = 'camera-page';
 export const DEFAULT_ANIMATION: ElementAnimation = { entrance:'draw',start:0,duration:1000,motion:'none',amount:3,period:2400 };
 const clamp = (n: number) => Math.max(0,Math.min(1,n));
 const xml = (value: string | number) => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
@@ -32,7 +37,45 @@ export function motionAt(a: ElementAnimation, time: number) {
     scale:a.motion==='pulse'?1+Math.sin(phase)*a.amount/100:1 };
 }
 
-type Painter = (progress: number, time: number) => string;
+// Pop: quick scale-up that overshoots ~10% and settles (ease-out-back).
+const POP_OVERSHOOT = 1.70158;
+function popScale(p: number): number {
+  const k=p-1;
+  return 1+(POP_OVERSHOOT+1)*k*k*k+POP_OVERSHOOT*k*k;
+}
+
+// Emphasis: a short, deterministic attention grab that fades out by its end.
+const SHAKE_PX = 8;
+const SHAKE_CYCLE_MS = 120;
+const WIGGLE_DEG = 7;
+const WIGGLE_CYCLE_MS = 200;
+const JUMP_PX = 24;
+const JUMP_HOPS = 2;
+const ZOOM_GROWTH = 0.18;
+function emphasisTransform(a: ElementAnimation, time: number, cx: number, cy: number): string {
+  const e=a.emphasis;
+  if(!e||time<=e.start||time>=e.start+e.duration){return '';}
+  const local=time-e.start;
+  const u=local/e.duration;
+  const fade=1-u;
+  switch(e.kind){
+    case 'shake':return ` translate(${Math.sin(local/SHAKE_CYCLE_MS*Math.PI*2)*SHAKE_PX*fade} 0)`;
+    case 'wiggle':return ` translate(${cx} ${cy}) rotate(${Math.sin(local/WIGGLE_CYCLE_MS*Math.PI*2)*WIGGLE_DEG*fade}) translate(${-cx} ${-cy})`;
+    case 'jump':return ` translate(0 ${-Math.abs(Math.sin(u*Math.PI*JUMP_HOPS))*JUMP_PX*fade})`;
+    case 'zoom':return ` translate(${cx} ${cy}) scale(${1+Math.sin(u*Math.PI)*ZOOM_GROWTH}) translate(${-cx} ${-cy})`;
+  }
+}
+
+// Move: ease in and out between where it's drawn and there + by.
+function moveTransform(a: ElementAnimation, time: number): string {
+  const m=a.move;
+  if(!m||time<=m.start){return '';}
+  const u=clamp((time-m.start)/m.duration);
+  const k=easeInOut(u);
+  return `translate(${m.by[0]*k} ${m.by[1]*k}) `;
+}
+
+type Painter = (progress: number, time: number, erasing?: boolean) => string;
 
 function shapePainter(e: ShapeElement, seed: number): Painter {
   if(e.type==='text') {
@@ -53,11 +96,46 @@ function shapePainter(e: ShapeElement, seed: number): Painter {
       drawings=[g.line(x1,y1,x2,y2,opts),...[angle+Math.PI-Math.PI/7,angle+Math.PI+Math.PI/7].map(a=>g.line(x2,y2,x2+22*Math.cos(a),y2+22*Math.sin(a),opts))];break;
     }
   }
+  return tracedPaths(g,drawings);
+}
+
+// Rough drawings as SVG paths: lines trace in with the dash offset, fills fade in late.
+function tracedPaths(g: RoughGenerator, drawings: ReturnType<RoughGenerator['line']>[]): Painter {
   const paths=drawings.flatMap(d=>g.toPaths(d)).map(p=>({...p,length:Math.max(1,new svgPathProperties(p.d).getTotalLength())}));
   return progress=>paths.map(p=>`<path d="${p.d}" stroke="${xml(p.stroke)}" stroke-width="${p.strokeWidth}" fill="${xml(p.fill??'none')}" ${p.fill&&p.fill!=='none'
     ?`opacity="${clamp((progress-0.4)/0.6)}"`
     :`stroke-dasharray="${p.length}" stroke-dashoffset="${p.length*(1-progress)}"`}/>`).join('');
 }
+
+// Morph: the shape until the window, then its outline eased into the target's
+// (re-drawn by rough with the same seed each frame), then the target.
+function morphPainter(e: ShapeElement, m: Morph, seed: number): Painter {
+  const before=shapePainter(e,seed);
+  const after=shapePainter(m.to as ShapeElement,seed);
+  const g=(rough as unknown as {generator:()=>RoughGenerator}).generator();
+  return (progress,time,erasing)=>{
+    if(time<=m.start){return before(progress,time,erasing);}
+    if(time>=m.start+m.duration){return after(progress,time,erasing);}
+    const u=easeInOut((time-m.start)/m.duration);
+    const look: MorphShape=u<0.5?(e as MorphShape):m.to;
+    const opts: Options={seed,stroke:resolveColor(look.stroke,'#222'),fill:resolveColor(look.fill),...fillOptions(look),strokeWidth:look.width??3,roughness:look.rough??1.2};
+    const {points,closed}=morphOutline(e,m.to,u);
+    return tracedPaths(g,[closed?g.polygon(points,opts):g.linearPath(points,opts)])(progress,time);
+  };
+}
+
+// Stick figure: its skeleton at this moment, re-drawn by rough with the same seed.
+function figurePainter(f: FigureEl, seed: number): Painter {
+  const g=(rough as unknown as {generator:()=>RoughGenerator}).generator();
+  const opts: Options={seed,stroke:resolveColor(f.stroke,'#222'),strokeWidth:f.width??3,roughness:f.rough??1.2};
+  return (progress,time)=>{
+    const s=figureSkeleton(f,time);
+    const parts=[g.ellipse(s.head.cx,s.head.cy,s.head.r*2,s.head.r*2,opts),...[s.torso,...s.limbs].map(points=>g.linearPath(points,opts))];
+    return tracedPaths(g,parts)(progress,time);
+  };
+}
+
+const easeInOut=(u: number)=>u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
 
 function elementPainter(e: SceneElement, seed: number, animation: ElementAnimation, sceneMs = Infinity): (time:number)=>string {
   let paint:Painter;
@@ -68,20 +146,26 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
     const span=Math.max(0,...e.elements.map(c=>c.animation?c.animation.start+c.animation.duration:0));
     const room=Math.max(1,sceneMs-animation.start);
     const squeeze=span>room?span/room:1;
-    paint=(p,time)=>`<g transform="translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})">${children.map(({paint,animated},i)=>animated?animated((time-animation.start)*squeeze):paint(animation.entrance==='draw'?clamp(p*children.length-i):1,0)).join('')}</g>`;
-  } else {paint=shapePainter(e,seed);}
+    // While erasing, every part un-draws (last part first), even parts with their own timing.
+    paint=(p,time,erasing)=>`<g transform="translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})">${children.map(({paint,animated},i)=>animated&&!erasing?animated((time-animation.start)*squeeze):paint(erasing||animation.entrance==='draw'?clamp(p*children.length-i):1,0)).join('')}</g>`;
+  } else if(e.type==='figure') {paint=figurePainter(e,seed);}
+  else {paint=animation.morph&&canMorph(e)?morphPainter(e,animation.morph,seed):shapePainter(e,seed);}
   const b=bounds(e);const cx=b.x+b.w/2;const cy=b.y+b.h/2;
   return time=>{
     const {progress:p,leave,rotation,scale}=motionAt(animation,time);
-    let transform=`translate(${cx} ${cy}) rotate(${rotation}) scale(${scale}) translate(${-cx} ${-cy})`;
+    let transform=`${moveTransform(animation,time)}translate(${cx} ${cy}) rotate(${rotation}) scale(${scale}) translate(${-cx} ${-cy})`;
     if(animation.entrance==='grow'){transform+=` translate(${cx} ${b.y+b.h}) scale(${Math.max(0.001,p)}) translate(${-cx} ${-b.y-b.h})`;}
+    if(animation.entrance==='pop'){transform+=` translate(${cx} ${cy}) scale(${Math.max(0.001,popScale(p))}) translate(${-cx} ${-cy})`;}
     if(animation.entrance==='slide'){transform+=` translate(0 ${(1-p)*60})`;}
+    transform+=emphasisTransform(animation,time,cx,cy);
     if(animation.exit==='shrink'){transform+=` translate(${cx} ${cy}) scale(${Math.max(0.001,1-leave)}) translate(${-cx} ${-cy})`;}
     if(animation.exit==='slide'){transform+=` translate(0 ${leave*60})`;}
     const shown=animation.entrance==='fade'||animation.entrance==='slide'?p:p===0?0:1;
     const opacity=animation.exit==='fade'||animation.exit==='slide'?shown*(1-leave):animation.exit==='shrink'&&leave>=1?0:shown;
-    const draw=animation.entrance==='draw'?p:1;
-    return `<g opacity="${opacity}" transform="${transform}">${paint(draw,time)}</g>`;
+    // Erase runs the drawing backwards: lines un-trace, fills and text fade.
+    const erasing=animation.exit==='erase'&&leave>0;
+    const draw=erasing?1-leave:animation.entrance==='draw'?p:1;
+    return `<g opacity="${opacity}" transform="${transform}">${paint(draw,time,erasing)}</g>`;
   };
 }
 
@@ -136,14 +220,14 @@ export function appearTogether(s: Scene, indexes: number[], startMs?: number): S
 }
 
 // Move picked shapes later (+) or earlier (-) by deltaMs, together, so their gaps stay.
-// Earlier stops when the first one reaches the scene start. Exits move with them.
+// Earlier stops when the first one reaches the scene start. Exits and emphasis move with them.
 export function shiftTiming(s: Scene, indexes: number[], deltaMs: number): SceneElement[] {
   const anims=elementAnimations(s);
   const delta=Math.max(deltaMs,-Math.min(...indexes.map(i=>anims[i].start)));
   return s.elements.map((e,i)=>{
     if(!indexes.includes(i)){return e;}
     const a=anims[i];
-    return {...e,animation:{...a,start:a.start+delta,...(a.exitStart===undefined?{}:{exitStart:a.exitStart+delta})}};
+    return offsetElement(e,a,delta);
   });
 }
 
@@ -161,10 +245,10 @@ const FIT_PAUSE_MS=500;
 const FIT_STEP_MS=100;
 const MIN_SCENE_MS=1000;
 
-// Scene length that ends a short pause after the last shape (entrance or exit),
+// Scene length that ends a short pause after the last shape (entrance, emphasis or exit),
 // CC line or voice clip finishes.
 export function fitScene(s: Scene): Scene {
-  const shapes=elementAnimations(s).map(a=>a.exit&&a.exit!=='none'&&a.exitStart!==undefined?a.exitStart+(a.exitDuration??0):a.start+a.duration);
+  const shapes=elementAnimations(s).map((a,i)=>elementEnd(s.elements[i],a));
   const end=Math.max(0,...shapes,...(s.subtitles??[]).map(c=>c.end),s.audio?.duration??0);
   return {...s,duration:Math.max(MIN_SCENE_MS,Math.ceil((end+FIT_PAUSE_MS)/FIT_STEP_MS)*FIT_STEP_MS)};
 }
@@ -225,7 +309,11 @@ export function compileTimeline(project: Project) {
       for(let x=0;x<=project.size[0];x+=40){grid+=`<path d="M ${x} 0 V ${project.size[1]}"/>`;}
       for(let y=0;y<=project.size[1];y+=40){grid+=`<path d="M 0 ${y} H ${project.size[0]}"/>`;}
     }
-    const body=`<rect width="100%" height="100%" fill="${PAPER}"/><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}${usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
+    // The camera moves paper and drawings; the caption stays put.
+    // Zoomed drawings are clipped to the page so they don't spill into the letterbox.
+    const view=cameraTransform(cameraAt(current.scene.camera,current.time,project.size),project.size);
+    const clip=current.scene.camera?.length?`<clipPath id="${CAMERA_CLIP}"><rect width="${project.size[0]}" height="${project.size[1]}"/></clipPath>`:'';
+    const body=`<rect width="100%" height="100%" fill="${PAPER}"/>${clip}<g${clip?` clip-path="url(#${CAMERA_CLIP})"`:''}><g transform="${view}"><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}</g></g>${usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${project.size.join(' ')}" preserveAspectRatio="xMidYMid meet"><g font-family="Gaegu, cursive" fill="#222">${body}</g></svg>`;
   };
   return {duration:start,scenes,locate,frame};

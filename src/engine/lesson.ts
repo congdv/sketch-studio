@@ -1,6 +1,7 @@
 import type { DrawingComponent, ElementAnimation, Project, Scene, SceneElement } from './types.ts';
 import { parseComponent, placeComponent } from './components.ts';
 import { DEFAULT_ANIMATION, sceneDuration } from './timeline.ts';
+import { EMPHASES, ENTRANCES, MOTIONS } from './animation.ts';
 
 const LESSON_SIZE: [number, number] = [744, 860];
 const MAX_SCENES = 12;
@@ -11,8 +12,6 @@ const MAX_TEXT = 2000;
 const MIN_ENTRANCE_MS = 100;
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
-const ENTRANCES = ['draw', 'fade', 'grow', 'slide', 'none'];
-const MOTIONS = ['none', 'sway', 'pulse', 'spin'];
 
 // Step 1 of an AI lesson: words only. Lengths are in seconds.
 export interface ScriptScene { title: string; caption: string; narration: string; duration: number }
@@ -56,13 +55,18 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
+const EMPHASIS_MS = 700;
+
 // Agent timing is in seconds; keep the entrance inside the scene.
 function timing(raw: Record<string, unknown>, sceneMs: number): ElementAnimation {
-  const entrance = ENTRANCES.includes(raw.entrance as string) ? raw.entrance as ElementAnimation['entrance'] : DEFAULT_ANIMATION.entrance;
-  const motion = MOTIONS.includes(raw.motion as string) ? raw.motion as ElementAnimation['motion'] : 'none';
+  const entrance = ENTRANCES.includes(raw.entrance as ElementAnimation['entrance']) ? raw.entrance as ElementAnimation['entrance'] : DEFAULT_ANIMATION.entrance;
+  const motion = MOTIONS.includes(raw.motion as ElementAnimation['motion']) ? raw.motion as ElementAnimation['motion'] : 'none';
   const duration = Math.max(MIN_ENTRANCE_MS, Math.min(sceneMs, Math.round(num(raw.duration) * MS_PER_SECOND)));
   const start = Math.max(0, Math.min(sceneMs - duration, Math.round(num(raw.start) * MS_PER_SECOND)));
-  return { ...DEFAULT_ANIMATION, entrance, start, duration, motion };
+  // Optional one-off attention grab, kept inside the scene.
+  const kind = EMPHASES.find((k) => k === raw.emphasis);
+  const at = Math.max(0, Math.min(sceneMs - EMPHASIS_MS, Math.round(num(raw.emphasisAt) * MS_PER_SECOND)));
+  return { ...DEFAULT_ANIMATION, entrance, start, duration, motion, ...(kind ? { emphasis: { kind, start: at, duration: EMPHASIS_MS } } : {}) };
 }
 
 // One drawn element: a primitive shape, or a library component placed by name.

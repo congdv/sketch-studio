@@ -1,13 +1,13 @@
 import type { ElementType, SceneElement } from '../engine/types';
 
-type Kind = ElementType | 'group';
+type Kind = ElementType | 'group' | 'figure';
 
 const GLYPHS: Record<Kind, string> = {
-  rect: '▭', ellipse: '◯', polygon: '△', line: '╱', arrow: '→', path: '〰', text: 'T', group: '❖',
+  rect: '▭', ellipse: '◯', polygon: '△', line: '╱', arrow: '→', path: '〰', text: 'T', group: '❖', figure: '웃',
 };
 
 const KINDS: Record<Kind, string> = {
-  rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', line: 'Line', arrow: 'Arrow', path: 'Pen stroke', text: 'Text', group: 'Component',
+  rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', line: 'Line', arrow: 'Arrow', path: 'Pen stroke', text: 'Text', group: 'Component', figure: 'Figure',
 };
 
 export function shapeGlyph(type: Kind): string { return GLYPHS[type]; }

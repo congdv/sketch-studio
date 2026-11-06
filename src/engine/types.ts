@@ -1,17 +1,31 @@
 export type Point = [number, number];
 
 export interface ElementAnimation {
-  entrance: 'draw' | 'fade' | 'grow' | 'slide' | 'none';
+  entrance: 'draw' | 'fade' | 'grow' | 'pop' | 'slide' | 'none';
   start: number;
   duration: number;
   motion: 'none' | 'sway' | 'pulse' | 'spin';
   amount: number;
   period: number;
   // Optional way out: starts at exitStart (scene time, ms) and takes exitDuration.
-  exit?: 'none' | 'fade' | 'shrink' | 'slide';
+  exit?: 'none' | 'fade' | 'shrink' | 'slide' | 'erase';
   exitStart?: number;
   exitDuration?: number;
+  // One-off attention grab while shown (scene time, ms).
+  emphasis?: Emphasis;
+  // Glide from where it's drawn to there + by (px), e.g. a migration arrow's traveller.
+  move?: Move;
+  // Bend into another outline (MorphShape) over the window, then stay as it.
+  morph?: Morph;
 }
+
+// A stretch of scene time, in ms from the scene start.
+export interface TimeWindow { start: number; duration: number }
+
+export type EmphasisKind = 'shake' | 'wiggle' | 'jump' | 'zoom';
+export interface Emphasis extends TimeWindow { kind: EmphasisKind }
+export interface Move extends TimeWindow { by: Point }
+export interface Morph extends TimeWindow { to: MorphShape }
 
 export interface SceneAudio {
   id: string;
@@ -66,6 +80,10 @@ export type TextEl = {
   color?: string;
 };
 
+// Shapes with an outline that can be morphed into, stored without timing.
+type Bare<T> = T extends unknown ? Omit<T, 'animation' | 'hidden' | 'group'> : never;
+export type MorphShape = Bare<RectEl | EllipseEl | PolygonEl | PathEl | LineEl>;
+
 export type ShapeElement = RectEl | EllipseEl | PolygonEl | LineEl | PathEl | ArrowEl | TextEl;
 export type ElementType = ShapeElement["type"];
 
@@ -90,7 +108,24 @@ export interface GroupEl extends DrawingComponent {
   rotation: number;
 }
 
-export type SceneElement = ShapeElement | GroupEl;
+// Built-in stick figure (see figure.ts): feet on (x, y), poses played by actions.
+export type FigurePose = 'stand' | 'walk' | 'point' | 'wave' | 'nod' | 'shrug' | 'cheer';
+export interface FigureAction extends TimeWindow { pose: FigurePose }
+export type FigureEl = {
+  animation?: ElementAnimation;
+  hidden?: boolean;
+  type: 'figure';
+  x: number;
+  y: number;
+  height: number;
+  facing?: 'left' | 'right';
+  stroke?: string;
+  width?: number;
+  rough?: number;
+  actions: FigureAction[];
+};
+
+export type SceneElement = ShapeElement | GroupEl | FigureEl;
 
 // Speaking style of a cloned-voice sentence; each rhythm has its own reference clip.
 export type Rhythm = 'conversational' | 'curious' | 'storytelling' | 'excited' | 'calm';
@@ -122,8 +157,13 @@ export interface Scene {
   // Keep the previous scene's drawing and only add this scene's elements.
   inherit?: boolean;
   hold?: number;
+  // Zoom and pan views over the scene time (see camera.ts).
+  camera?: CameraKey[];
   elements: SceneElement[];
 }
+
+// One camera view: centre (x, y) on the page, zoom (1 = whole page), at scene time (ms).
+export interface CameraKey { at: number; x: number; y: number; zoom: number }
 
 // How captions and CC lines look, for the whole project.
 export interface CaptionStyle {

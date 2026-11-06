@@ -1,9 +1,17 @@
-import type { DrawingComponent, Project, Scene } from './types.ts';
+import type { DrawingComponent, Project, Scene, SceneElement } from './types.ts';
 import { bounds, type Bounds } from './geometry.ts';
 import { captionBox } from './caption.ts';
 import { elementAnimations, sceneDuration } from './timeline.ts';
 import { sceneParts } from './components.ts';
 import { splitSentences } from './voice.ts';
+import { elementEnd } from './animation.ts';
+
+// Box around two boxes.
+function join(a: Bounds, b: Bounds): Bounds {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
 
 // Layout and timing problems in a project, for agents and `npm run studio -- check`.
 // File-format errors are caught earlier by the parsers; these are things that
@@ -97,12 +105,17 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
     const shape = i + 1;
     const a = animations[i];
     if (a.start + a.duration > length) { issues.push({ scene: n, shape, message: 'finishes drawing after the scene ends' }); }
+    else if (elementEnd(e, a) > length) { issues.push({ scene: n, shape, message: 'its exit, emphasis, move, morph or acting runs after the scene ends' }); }
     if (e.type === 'group' && !e.detached && !library.some((c) => c.id === e.componentId)) {
       issues.push({ scene: n, shape, message: `component "${e.name}" is not in the library` });
     }
     if (e.hidden) { return; }
 
-    const b = boxOf(e, measure);
+    // A moving shape must stay on the page at both ends of its glide, and
+    // a morphing one must also fit as the shape it turns into.
+    const drawn = a.morph ? join(boxOf(e, measure), bounds(a.morph.to as SceneElement)) : boxOf(e, measure);
+    const by = a.move?.by ?? [0, 0];
+    const b = { x: Math.min(drawn.x, drawn.x + by[0]), y: Math.min(drawn.y, drawn.y + by[1]), w: drawn.w + Math.abs(by[0]), h: drawn.h + Math.abs(by[1]) };
     if (b.x < -EDGE_SLACK || b.y < -EDGE_SLACK || b.x + b.w > w + EDGE_SLACK || b.y + b.h > h + EDGE_SLACK) {
       issues.push({ scene: n, shape, message: 'goes off the page' });
     }

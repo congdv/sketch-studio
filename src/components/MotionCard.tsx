@@ -1,4 +1,5 @@
-import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
+import type { Cue, ElementAnimation, EmphasisKind, SceneElement } from '../engine/types';
+import { EMPHASES, ENTRANCES, EXITS, MOTIONS } from '../engine/animation';
 import { AnimationPreview } from './AnimationPreview';
 import { Card, Segmented, Stepper } from './ui';
 
@@ -11,12 +12,18 @@ const SWAY_STEP_DEG = 1;
 const PULSE_STEP_PCT = 2;
 const MAX_AMOUNT = 360;
 
-const ENTRANCES: ElementAnimation['entrance'][] = ['draw', 'fade', 'grow', 'slide', 'none'];
-const MOTIONS: ElementAnimation['motion'][] = ['none', 'sway', 'pulse', 'spin'];
-const EXITS: NonNullable<ElementAnimation['exit']>[] = ['none', 'fade', 'shrink', 'slide'];
 // A new exit starts this long after the entrance ends, and takes this long.
 const EXIT_GAP_MS = 2000;
 const EXIT_DEFAULT_MS = 600;
+// A new emphasis starts this long after the entrance ends, and takes this long.
+const EMPHASIS_GAP_MS = 1000;
+const EMPHASIS_DEFAULT_MS = 700;
+// A new move glides this far right, starting a little after the entrance.
+const MOVE_DEFAULT_PX = 120;
+const MOVE_DEFAULT_MS = 1000;
+const MOVE_GAP_MS = 500;
+const NO_EMPHASIS = 'none';
+const EMPHASIS_OPTIONS: (EmphasisKind | typeof NO_EMPHASIS)[] = [NO_EMPHASIS, ...EMPHASES];
 
 interface Props {
   // Effective animation (own or automatic), so values match the timeline.
@@ -49,6 +56,28 @@ export function MotionCard({ animation: a, custom, element, hint, onChange, onPl
     return Math.max(a.start + a.duration, Math.min(wanted, latest));
   }
 
+  function defaultEmphasisStart() {
+    const wanted = a.start + a.duration + EMPHASIS_GAP_MS;
+    const latest = sceneMs === undefined ? wanted : sceneMs - EMPHASIS_DEFAULT_MS;
+    return Math.max(a.start + a.duration, Math.min(wanted, latest));
+  }
+  const emphasis = a.emphasis;
+  const moveEmphasis = (key: 'start' | 'duration', delta: number, min: number) => () => {
+    if (!emphasis) { return; }
+    set({ emphasis: { ...emphasis, [key]: clamp(emphasis[key] + delta, min, MAX_TIME_MS) } });
+  };
+
+  const glide = a.move;
+  const moveGlide = (key: 'start' | 'duration', delta: number, min: number) => () => {
+    if (!glide) { return; }
+    set({ move: { ...glide, [key]: clamp(glide[key] + delta, min, MAX_TIME_MS) } });
+  };
+  function addMove() {
+    const wanted = a.start + a.duration + MOVE_GAP_MS;
+    const latest = sceneMs === undefined ? wanted : sceneMs - MOVE_DEFAULT_MS;
+    set({ move: { by: [MOVE_DEFAULT_PX, 0], start: Math.max(a.start + a.duration, Math.min(wanted, latest)), duration: MOVE_DEFAULT_MS } });
+  }
+
   // Sway turns by degrees, pulse grows by percent, spin only has a period.
   const amountStep = a.motion === 'pulse' ? PULSE_STEP_PCT : SWAY_STEP_DEG;
   const amountLabel = a.motion === 'pulse' ? `${Math.round(a.amount)}%` : `${Math.round(a.amount)}°`;
@@ -77,6 +106,40 @@ export function MotionCard({ animation: a, custom, element, hint, onChange, onPl
         onDec={nudge('amount', -amountStep, 0, MAX_AMOUNT)} onInc={nudge('amount', amountStep, 0, MAX_AMOUNT)} />}
       <Stepper label="Every" value={seconds(a.period)}
         onDec={nudge('period', -PERIOD_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} onInc={nudge('period', PERIOD_STEP_MS, MIN_DURATION_MS, MAX_TIME_MS)} />
+    </div>}
+    <span className="hint">Move somewhere</span>
+    {glide ? <>
+      <div className="grid2">
+        <Stepper label="At" value={seconds(glide.start)}
+          onDec={moveGlide('start', -TIME_STEP_MS, 0)} onInc={moveGlide('start', TIME_STEP_MS, 0)} />
+        <Stepper label="Takes" value={seconds(glide.duration)}
+          onDec={moveGlide('duration', -TIME_STEP_MS, MIN_DURATION_MS)} onInc={moveGlide('duration', TIME_STEP_MS, MIN_DURATION_MS)} />
+      </div>
+      <span className="hint">Drag the round handle on the stage to set where it goes ({glide.by[0]}, {glide.by[1]} px).</span>
+      <button type="button" className="btn btn-text" onClick={() => set({ move: undefined })}>Stop moving</button>
+    </> : <button type="button" className="btn btn-ghost" onClick={addMove}>➝ Move it later</button>}
+    {a.morph && (() => {
+      const m = a.morph;
+      const shift = (key: 'start' | 'duration', delta: number, min: number) => () =>
+        set({ morph: { ...m, [key]: clamp(m[key] + delta, min, MAX_TIME_MS) } });
+      return <>
+        <span className="hint">Morphs into {/^[aeiou]/.test(m.to.type) ? 'an' : 'a'} {m.to.type}</span>
+        <div className="grid2">
+          <Stepper label="At" value={seconds(m.start)} onDec={shift('start', -TIME_STEP_MS, 0)} onInc={shift('start', TIME_STEP_MS, 0)} />
+          <Stepper label="Takes" value={seconds(m.duration)} onDec={shift('duration', -TIME_STEP_MS, MIN_DURATION_MS)} onInc={shift('duration', TIME_STEP_MS, MIN_DURATION_MS)} />
+        </div>
+      </>;
+    })()}
+    <span className="hint">Grab attention once</span>
+    <Segmented label="Emphasis" value={emphasis?.kind ?? NO_EMPHASIS}
+      options={EMPHASIS_OPTIONS.map((v) => ({ value: v, label: v }))}
+      onChange={(kind) => set({ emphasis: kind === NO_EMPHASIS ? undefined
+        : { kind, start: emphasis?.start ?? defaultEmphasisStart(), duration: emphasis?.duration ?? EMPHASIS_DEFAULT_MS } })} />
+    {emphasis && <div className="grid2">
+      <Stepper label="At" value={seconds(emphasis.start)}
+        onDec={moveEmphasis('start', -TIME_STEP_MS, 0)} onInc={moveEmphasis('start', TIME_STEP_MS, 0)} />
+      <Stepper label="Takes" value={seconds(emphasis.duration)}
+        onDec={moveEmphasis('duration', -TIME_STEP_MS, MIN_DURATION_MS)} onInc={moveEmphasis('duration', TIME_STEP_MS, MIN_DURATION_MS)} />
     </div>}
     <span className="hint">How it leaves</span>
     <Segmented label="Exit" value={a.exit ?? 'none'} options={EXITS.map((v) => ({ value: v, label: v }))}

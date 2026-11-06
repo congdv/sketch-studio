@@ -1,8 +1,9 @@
-import type { DrawingComponent, GroupEl, Point, Project, Scene, SceneElement, ShapeElement } from './types.ts';
+import type { DrawingComponent, ElementAnimation, GroupEl, MorphShape, Point, Project, Scene, SceneElement, ShapeElement } from './types.ts';
 import { bounds, moveElement, resizeElement, type Bounds } from './geometry.ts';
 import { elementAnimations } from './timeline.ts';
 import { parseAnimation } from './animation.ts';
 import { MAX_GAP, MIN_GAP, isFillStyle } from './hatch.ts';
+import { canMorph } from './outline.ts';
 
 const MAX_ELEMENTS = 200;
 const MAX_DIMENSION = 4000;
@@ -41,9 +42,18 @@ function fillPattern(e: Record<string, unknown>) {
   };
 }
 
+// A morph target must itself be a valid outline shape; it keeps no timing.
+function morphTarget(a: ElementAnimation | undefined): ElementAnimation | undefined {
+  if (!a?.morph) { return a; }
+  const to = shape({ ...record(a.morph.to), animation: undefined, hidden: undefined, group: undefined });
+  if (!canMorph(to)) { throw new Error(`A ${to.type} can't be a morph target`); }
+  const { animation: _a, hidden: _h, group: _g, ...bare } = to;
+  return { ...a, morph: { ...a.morph, to: bare as MorphShape } };
+}
+
 function shape(value: unknown): ShapeElement {
   const e = record(value);
-  const animation=parseAnimation(e.animation);
+  const animation=morphTarget(parseAnimation(e.animation));
   const group = e.group === undefined ? {} : { group: text(e.group, 'Group') };
   const hidden = e.hidden === true ? { hidden: true } : {};
   const n = (key: string) => number(e[key], key);
@@ -182,7 +192,8 @@ function flatten(g: GroupEl): ShapeElement[] {
 
 // Every shape in a scene as plain parts in scene coordinates (placed components opened up).
 export function sceneParts(elements: SceneElement[]): ShapeElement[] {
-  return elements.flatMap((e) => e.type === 'group' ? flatten(e) : [e]);
+  // Figures are scene-only: components can't hold them.
+  return elements.flatMap((e) => e.type === 'group' ? flatten(e) : e.type === 'figure' ? [] : [e]);
 }
 
 // Group picked scene elements into one new component, placed where they were.

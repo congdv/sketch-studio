@@ -41,9 +41,11 @@ components and drawings (arrows for cause or flow, side-by-side for comparisons,
 labels: one short title (5 words or fewer) and 1-3 word labels, at most 12 words of text per scene. Never write
 narration sentences on screen; the voice says them.
 Each element has timing in seconds from the start of its scene: start, duration (0.4-3) and an entrance
-(draw for lines and diagrams, fade or slide for text, grow for objects). Time each element to the moment the
-narration mentions it, at about 2.5 spoken words per second. Use motion sway, pulse or spin only to draw
-attention to one key element per scene; otherwise none.
+(draw for lines and diagrams, fade or slide for text, grow for objects, pop for a surprising fact or icon). Time
+each element to the moment the narration mentions it, at about 2.5 spoken words per second. Use motion sway,
+pulse or spin only to draw attention to one key element per scene; otherwise none. To stress a key fact or
+number once, set emphasis (shake, wiggle, jump or zoom) and emphasisAt (seconds) when the narration says it;
+otherwise emphasis none and emphasisAt 0. Every movement must help the viewer understand something.
 When the library lists a component that fits, place it by its exact name with type component, x and y for its
 top-left corner and a scale, instead of drawing it again. Its unscaled size is listed.
 Labelled diagrams and arrows beat decoration. Text sizes 28-64.
