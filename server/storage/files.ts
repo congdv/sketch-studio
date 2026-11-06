@@ -25,10 +25,16 @@ function safeId(id: string): string {
   return id;
 }
 
+// The exact text written for a value, so the file watcher can recognise its own writes.
+export const jsonText = (value: unknown) => `${JSON.stringify(value, null, JSON_INDENT)}\n`;
+
+// Path of one item's file.
+export const itemFile = (dir: string, collection: Collection, id: string) => join(dir, collection, `${safeId(id)}.json`);
+
 // Write to a temp file first, then rename, so a crash never leaves half a file.
 async function writeJson(path: string, value: unknown) {
   const temp = `${path}.${process.pid}.tmp`;
-  await writeFile(temp, `${JSON.stringify(value, null, JSON_INDENT)}\n`);
+  await writeFile(temp, jsonText(value));
   await rename(temp, path);
 }
 

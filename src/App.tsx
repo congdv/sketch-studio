@@ -52,8 +52,11 @@ import { Card } from './components/ui';
 import { componentEntrance } from './engine/preview';
 import { emptyHistory, record, redo, undo, type History } from './engine/history';
 import { captionBox } from './engine/caption';
+import { onDiskChange } from './store/live';
 
 const DEFAULT_PEN_WIDTH = 4;
+// How long a "changed on disk" note stays in the banner.
+const DISK_NOTE_MS = 4000;
 const PLAY_LEAD_IN_MS = 300;
 const END_SLACK_MS = 50;
 const MAX_CANVAS = 4000;
@@ -122,6 +125,50 @@ export default function App({ studio }: { studio: Studio }) {
   useEffect(() => saver.projects(projects), [saver, projects]);
   useEffect(() => saver.components(components), [saver, components]);
   useEffect(() => saver.current(currentId), [saver, currentId]);
+
+  // Live sync: take in files an agent (or editor) changed on disk, without saving them back.
+  const [diskNote, setDiskNote] = useState('');
+  const openId = useRef(currentId);
+  useEffect(() => { openId.current = currentId; }, [currentId]);
+  useEffect(() => {
+    let timer = 0;
+    const note = (text: string) => { setDiskNote(text); window.clearTimeout(timer); timer = window.setTimeout(() => setDiskNote(''), DISK_NOTE_MS); };
+    const stop = onDiskChange((u) => {
+      if (u.error) { note(`⚠ ${u.error}`); return; }
+      if (u.collection === 'projects') {
+        if (u.item === null) {
+          saver.forgetProject(u.id);
+          setProjects((list) => {
+            if (list.length < 2) { return list; }
+            const rest = list.filter((p) => p.id !== u.id);
+            // The open project is gone: open another, and remember that one.
+            if (u.id === openId.current) { setCurrentId(rest[0].id); setSceneIndex(0); setSelected(null); }
+            return rest;
+          });
+          note('A project file was deleted on disk');
+          return;
+        }
+        const p = u.item!;
+        saver.acceptProject(p);
+        setProjects((list) => list.some((x) => x.id === p.id) ? list.map((x) => x.id === p.id ? p : x) : [...list, p]);
+        if (p.id === openId.current) { setSceneIndex((i) => Math.min(i, p.scenes.length - 1)); setSelected(null); }
+        note(`↻ Updated from disk: ${p.name}`);
+        return;
+      }
+      if (u.item === null) {
+        saver.forgetComponent(u.id);
+        setComponents((list) => list.filter((c) => c.id !== u.id));
+        return;
+      }
+      // Placed copies embed their parts, so bring every project up to date too.
+      const c = u.item!;
+      saver.acceptComponent(c);
+      setComponents((list) => list.some((x) => x.id === c.id) ? list.map((x) => x.id === c.id ? c : x) : [...list, c]);
+      setProjects((list) => list.map((p) => syncComponent(p, c)));
+      note(`↻ Updated from disk: ${c.name}`);
+    });
+    return () => { stop(); window.clearTimeout(timer); };
+  }, [saver]);
 
   // Stage gets the project on change; edits redraw statically.
   const onReady = useCallback((s: Stage) => {
@@ -522,7 +569,8 @@ export default function App({ studio }: { studio: Studio }) {
   const captionText = project.cc !== false && scene.subtitles?.length ? scene.subtitles[0].text : scene.caption;
   const captionHit = captionText ? captionBox(captionText, project.size, project.captionStyle) : undefined;
 
-  const banner = mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
+  const banner = diskNote ? { text: diskNote, loud: true }
+    : mode === Mode.Play ? { text: '▶ Preview · click the page or press Esc to edit', loud: true }
     : mode === Mode.Component ? { text: `❖ Editing ${draft?.name} · changes apply to every copy`, loud: true }
     : penOn ? { text: '✎ Pen on · drag on the page to draw · Esc to stop', loud: true }
     : { text: element ? 'Drag to move · drag its bar below to change when it appears' : 'Click a shape to select it', loud: false };

@@ -52,12 +52,16 @@ export async function loadStudio(): Promise<Studio> {
 }
 
 // Debounced writer for one folder: writes edited items, deletes removed ones.
+// accept/forget record changes that are already on disk (made by an agent or
+// editor), so they are never written back or deleted.
 function folderWriter<T extends { id: string }>(folder: string, initial: T[], report: (task: Promise<void>) => void) {
   const saved = new Map(initial.map((item) => [item.id, JSON.stringify(item)]));
+  // Flush the newest list, never one captured when the timer started.
+  let latest = initial;
   let timer = 0;
 
-  async function flush(list: T[]) {
-    const { put, remove } = changes(saved, list);
+  async function flush() {
+    const { put, remove } = changes(saved, latest);
     await Promise.all([
       ...put.map(async (item) => {
         await request(`/${folder}/${encodeURIComponent(item.id)}`, 'PUT', item);
@@ -70,12 +74,25 @@ function folderWriter<T extends { id: string }>(folder: string, initial: T[], re
     ]);
   }
 
-  return (list: T[]) => {
+  function save(list: T[]) {
+    latest = list;
     const pending = changes(saved, list);
     if (!pending.put.length && !pending.remove.length) { return; }
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => report(flush(list)), SAVE_DELAY_MS);
-  };
+    timer = window.setTimeout(() => report(flush()), SAVE_DELAY_MS);
+  }
+
+  function accept(item: T) {
+    saved.set(item.id, JSON.stringify(item));
+    latest = latest.some((x) => x.id === item.id) ? latest.map((x) => x.id === item.id ? item : x) : [...latest, item];
+  }
+
+  function forget(id: string) {
+    saved.delete(id);
+    latest = latest.filter((x) => x.id !== id);
+  }
+
+  return { save, accept, forget };
 }
 
 // Savers for the app. onState reports saving progress and failures.
@@ -89,9 +106,16 @@ export function startSaving(studio: Studio, onState: (state: SaveState, error?: 
   }
 
   let currentId = studio.currentId;
+  const projects = folderWriter('projects', studio.projects, report);
+  const components = folderWriter('components', studio.components, report);
   return {
-    projects: folderWriter('projects', studio.projects, report),
-    components: folderWriter('components', studio.components, report),
+    projects: projects.save,
+    components: components.save,
+    // Already on disk: take it in without saving it again.
+    acceptProject: projects.accept,
+    forgetProject: projects.forget,
+    acceptComponent: components.accept,
+    forgetComponent: components.forget,
     current(id: string) {
       if (id === currentId) { return; }
       currentId = id;
