@@ -67,7 +67,7 @@ export function NarrationPanel({scene,onChange,onBusy}:Props){
         <audio controls src={`/api/media/audio/${scene.audio.id}`}/>
         {tooLong?<span className="error">Longer than the scene. Fit the scene before export.</span>:<span className="ok">✓ fits the scene</span>}
       </div>
-      <label className="range"><span>Volume</span><input type="range" min="0" max="1" step="0.05" value={scene.audio.volume} disabled={busy} onChange={e=>onChange({...scene,audio:{...scene.audio!,volume:Number(e.target.value)}})}/><span>{Math.round(scene.audio.volume*100)}</span></label>
+      <label className="range"><span>Voice volume · this scene</span><input type="range" aria-label="Voice volume for this scene" min="0" max="1" step="0.05" value={scene.audio.volume} disabled={busy} onChange={e=>onChange({...scene,audio:{...scene.audio!,volume:Number(e.target.value)}})}/><span>{Math.round(scene.audio.volume*100)}</span></label>
       <div className="btnRow"><button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>onChange({...scene,duration:Math.ceil((scene.audio!.duration+500)/100)*100})}>Fit scene to audio</button>
         <button type="button" className="btn btn-ghost btn-danger" disabled={busy} onClick={()=>onChange({...scene,audio:undefined})}>Remove</button></div>
       <details><summary>Add another clip</summary>

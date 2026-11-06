@@ -43,7 +43,7 @@ export function BackgroundMusicPanel({music,onChange,onBusy}:Props){
         <div>{music.name} <span className="hint">· {(music.duration/1000).toFixed(1)}s</span></div>
         <audio ref={audio} controls src={`/api/media/audio/${music.id}`}/>
       </div>
-      <label className="range"><span>Volume</span><input aria-label="Music volume" type="range" min="0" max="1" step="0.01" disabled={busy} value={music.volume} onChange={e=>onChange({...music,volume:Number(e.target.value)})}/><span>{Math.round(music.volume*100)}</span></label>
+      <label className="range"><span>Music volume · whole video</span><input aria-label="Music volume" type="range" min="0" max="1" step="0.01" disabled={busy} value={music.volume} onChange={e=>onChange({...music,volume:Number(e.target.value)})}/><span>{Math.round(music.volume*100)}</span></label>
       <div className="grid2">{fade('Fade in','fadeIn')}{fade('Fade out','fadeOut')}</div>
       <label className="check"><input type="checkbox" checked={music.loop} disabled={busy} onChange={e=>onChange({...music,loop:e.target.checked})}/>Loop if the lesson is longer</label>
       {picker}
