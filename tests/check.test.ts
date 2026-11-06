@@ -6,12 +6,14 @@ import type { Project, Scene } from '../src/engine/types.ts';
 const anim = (start: number, duration: number) => ({ entrance: 'draw' as const, start, duration, motion: 'none' as const, amount: 3, period: 2400 });
 const project = (scene: Partial<Scene>): Project => ({ id: 'p', name: 'P', size: [744, 860], paper: 'plain',
   scenes: [{ caption: '', duration: 8000, elements: [], ...scene }] });
-const messages = (p: Project) => projectIssues(p, []).map((i) => i.message).join(' | ');
+// Per-scene issues only; whole-video checks have their own tests.
+const sceneIssues = (p: Project, measure?: Parameters<typeof projectIssues>[2]) => projectIssues(p, [], measure).filter((i) => i.scene !== undefined);
+const messages = (p: Project) => sceneIssues(p).map((i) => i.message).join(' | ');
 
 test('a tidy scene has no issues', () => {
   const p = project({ caption: 'Short', narration: 'A few words here.',
     elements: [{ type: 'rect', x: 100, y: 100, w: 200, h: 150, animation: anim(0, 1000) }] });
-  assert.deepEqual(projectIssues(p, []), []);
+  assert.deepEqual(sceneIssues(p), []);
 });
 
 test('shapes off the page or under the caption are flagged', () => {
@@ -45,15 +47,15 @@ test('components missing from the library and empty scenes are flagged', () => {
 });
 
 test('each issue says which scene and shape it is about', () => {
-  const [issue] = projectIssues(project({ elements: [{ type: 'rect', x: 900, y: 100, w: 20, h: 20 }] }), []);
+  const [issue] = sceneIssues(project({ elements: [{ type: 'rect', x: 900, y: 100, w: 20, h: 20 }] }));
   assert.equal(issue.scene, 1);
   assert.equal(issue.shape, 1);
 });
 
 test('text width comes from the measurer when given', () => {
   const p = project({ elements: [{ type: 'text', x: 600, y: 100, text: 'Wide words', size: 40 }] });
-  assert.match(projectIssues(p, [], () => 300).map((i) => i.message).join(), /off the page/);
-  assert.equal(projectIssues(p, [], () => 100).length, 0);
+  assert.match(sceneIssues(p, () => 300).map((i) => i.message).join(), /off the page/);
+  assert.equal(sceneIssues(p, () => 100).length, 0);
 });
 
 test('a component is judged by what it draws, not its whole canvas', () => {
@@ -61,7 +63,7 @@ test('a component is judged by what it draws, not its whole canvas', () => {
   const group = { type: 'group' as const, componentId: 'c', id: 'c', name: 'Label', size: [400, 40] as [number, number],
     x: 500, y: 100, scale: 1, rotation: 0, elements: [{ type: 'rect' as const, x: 0, y: 0, w: 100, h: 40 }] };
   const library = [{ id: 'c', name: 'Label', size: [400, 40] as [number, number], elements: group.elements }];
-  assert.deepEqual(projectIssues(project({ elements: [group] }), library), []);
+  assert.deepEqual(projectIssues(project({ elements: [group] }), library).filter((i) => i.scene !== undefined), []);
 });
 
 test('a scene that tells with text instead of showing is flagged', () => {
@@ -74,4 +76,32 @@ test('a scene that tells with text instead of showing is flagged', () => {
   const visual = project({ elements: [text('Why the North?', 120), text('Ottawa', 300), text('Yukon', 400),
     { type: 'rect', x: 100, y: 450, w: 100, h: 100 }] });
   assert.doesNotMatch(messages(visual), /text/);
+});
+
+// A video of `n` scenes of `ms` each, with simple drawings, for whole-video checks.
+const video = (n: number, ms: number, over: (i: number) => Partial<Scene> = () => ({})): Project => ({ id: 'v', name: 'V', size: [744, 860], paper: 'plain',
+  scenes: Array.from({ length: n }, (_, i) => ({ caption: '', duration: ms, narration: 'Short words.',
+    elements: [{ type: 'rect' as const, x: 100, y: 100, w: 50, h: 50, animation: anim(0, 500) }], ...over(i) })) });
+const videoMessages = (p: Project) => projectIssues(p, []).filter((i) => i.scene === undefined).map((i) => i.message).join(' | ');
+
+test('Shorts length: 50-75 s is fine, shorter or longer is flagged', () => {
+  const cta = (i: number) => i === 3 ? { narration: 'Like, subscribe, and comment your answer.' } : {};
+  assert.equal(videoMessages(video(6, 10000, cta)), '');
+  assert.match(videoMessages(video(3, 10000)), /30\.0s/);
+  assert.match(videoMessages(video(9, 10000, cta)), /90\.0s/);
+});
+
+test('the hook: something on screen at once and a first sentence under 3 s', () => {
+  const late = video(6, 10000, (i) => i === 0 ? { elements: [{ type: 'rect', x: 100, y: 100, w: 50, h: 50, animation: anim(1500, 500) }] } : {});
+  assert.match(messages(late), /first drawing appears at 1\.5s/);
+  const slow = video(6, 10000, (i) => i === 0 ? { narration: 'So today I want to talk with you about something rather interesting indeed. Next.' } : {});
+  assert.match(messages(slow), /hook/);
+});
+
+test('a video of 40 s or more asks to like, subscribe and comment around 40 s', () => {
+  assert.match(videoMessages(video(6, 10000)), /subscribe/);
+  const cta = video(6, 10000, (i) => i === 3 ? { narration: 'If this helped, subscribe and comment below.' } : {});
+  assert.doesNotMatch(videoMessages(cta), /subscribe/);
+  const early = video(6, 10000, (i) => i === 0 ? { narration: 'Subscribe now. Then more.' } : {});
+  assert.match(videoMessages(early), /subscribe/, 'too early to count');
 });

@@ -85,7 +85,8 @@ async function check(p: Project, components: DrawingComponent[]): Promise<number
   try { exportProject(p); }
   catch (e) { console.log(`✖ ${p.id}.json can't be used: ${(e as Error).message}`); return 1; }
 
-  const issues = projectIssues(p, components, measureText).map((i) => `scene ${i.scene}${i.shape ? `, shape ${i.shape}` : ''}: ${i.message}`);
+  const issues = projectIssues(p, components, measureText)
+    .map((i) => `${i.scene ? `scene ${i.scene}` : 'video'}${i.shape ? `, shape ${i.shape}` : ''}: ${i.message}`);
   for (const [i, s] of p.scenes.entries()) {
     if (!s.audio) { continue; }
     await readAudio(s.audio.id).catch(() => issues.push(`scene ${i + 1}: narration audio file is missing`));

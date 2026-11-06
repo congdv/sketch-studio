@@ -3,6 +3,7 @@ import { bounds, type Bounds } from './geometry.ts';
 import { captionBox } from './caption.ts';
 import { elementAnimations, sceneDuration } from './timeline.ts';
 import { sceneParts } from './components.ts';
+import { splitSentences } from './voice.ts';
 
 // Layout and timing problems in a project, for agents and `npm run studio -- check`.
 // File-format errors are caught earlier by the parsers; these are things that
@@ -13,6 +14,18 @@ const MS_PER_SECOND = 1000;
 // Shapes may poke a little past the edge (rough strokes, arrow heads).
 const EDGE_SLACK = 4;
 const DEFAULT_TEXT_SIZE = 32;
+// YouTube Shorts playbook: 50-75 s, a hook in the first 3 s, and a
+// like/subscribe/comment ask around 40 s.
+const SHORT_MIN_MS = 50_000;
+const SHORT_MAX_MS = 75_000;
+const HOOK_MS = 3000;
+const FIRST_VISUAL_MS = 500;
+// Videos at least this long need the ask; it is looked for between CTA_FROM and CTA_TO.
+const CTA_NEEDED_MS = 40_000;
+const CTA_FROM_MS = 30_000;
+const CTA_TO_MS = 55_000;
+const CTA_WORDS = /\b(subscribe|comment)/i;
+
 // Visual first: words of loose text a scene may show (a title plus short labels).
 const MAX_SCREEN_WORDS = 12;
 // Gaegu averages about 0.42 of the font size per character.
@@ -22,7 +35,8 @@ const TEXT_WIDTH = 0.45;
 export type MeasureText = (text: string, size: number, weight: number) => number;
 const estimate: MeasureText = (text, size) => text.length * size * TEXT_WIDTH;
 
-export interface Issue { scene: number; shape?: number; message: string }
+// scene and shape are 1-based; no scene means the whole video.
+export interface Issue { scene?: number; shape?: number; message: string }
 
 const overlaps = (a: Bounds, b: Bounds) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
@@ -58,6 +72,15 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
 
   if (!scene.elements.length && !scene.inherit) { issues.push({ scene: n, message: 'has no shapes' }); }
 
+  // The hook: something on screen at once, and a first sentence said within 3 s.
+  if (n === 1 && scene.elements.length) {
+    const first = Math.min(...animations.map((a) => a.start));
+    if (first > FIRST_VISUAL_MS) { issues.push({ scene: n, message: `first drawing appears at ${secs(first)}; show something in the first half second` }); }
+    const hook = splitSentences(scene.narration ?? '')[0] ?? '';
+    const hookMs = hook.split(/\s+/).filter(Boolean).length / WORDS_PER_SECOND * MS_PER_SECOND;
+    if (hookMs > HOOK_MS) { issues.push({ scene: n, message: `the hook sentence takes about ${secs(hookMs)} to say; keep it under 3s` }); }
+  }
+
   const count = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
   const onScreen = scene.elements.reduce((sum, e) => sum + (e.type === 'text' && !e.hidden ? count(e.text) : 0), 0);
   if (onScreen > MAX_SCREEN_WORDS) {
@@ -88,6 +111,29 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
   return issues;
 }
 
+const secs = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
+
+// Whole-video Shorts checks: length, and the like/subscribe/comment ask around 40 s.
+function videoIssues(project: Project): Issue[] {
+  const issues: Issue[] = [];
+  const lengths = project.scenes.map(sceneDuration);
+  const total = lengths.reduce((sum, ms) => sum + ms, 0);
+  if (total < SHORT_MIN_MS || total > SHORT_MAX_MS) {
+    issues.push({ message: `video is ${secs(total)}; Shorts that hold attention for 50–75s do best` });
+  }
+
+  let offset = 0;
+  const asks = project.scenes.some((s, i) => {
+    const start = offset;
+    offset += lengths[i];
+    return start < CTA_TO_MS && offset > CTA_FROM_MS && CTA_WORDS.test(s.narration ?? '');
+  });
+  if (total >= CTA_NEEDED_MS && !asks) {
+    issues.push({ message: 'no "like, subscribe and comment" ask around 40s (between 30s and 55s)' });
+  }
+  return issues;
+}
+
 export function projectIssues(project: Project, library: DrawingComponent[], measure: MeasureText = estimate): Issue[] {
-  return project.scenes.flatMap((scene, i) => sceneIssues(project, scene, i + 1, library, measure));
+  return [...videoIssues(project), ...project.scenes.flatMap((scene, i) => sceneIssues(project, scene, i + 1, library, measure))];
 }
