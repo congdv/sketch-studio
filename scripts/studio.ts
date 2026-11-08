@@ -4,7 +4,7 @@
 // picks that up by itself (live sync).
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readStudio } from '../server/storage/files.ts';
 import { exportProject } from '../server/media/validate.ts';
@@ -14,6 +14,9 @@ import { measureText, renderPng } from '../server/media/render.ts';
 import { parseComponent } from '../src/engine/components.ts';
 import { projectIssues } from '../src/engine/check.ts';
 import { compileTimeline, sceneDuration } from '../src/engine/timeline.ts';
+import { thumbnailSvg } from '../src/engine/thumbnail.ts';
+import { toSrt } from '../src/engine/subtitles.ts';
+import { fileSlug } from '../src/engine/filename.ts';
 import type { DrawingComponent, Project } from '../src/engine/types.ts';
 import { runVoice } from './voice.ts';
 
@@ -28,6 +31,12 @@ const HELP = `Sketch Studio CLI
       --at <seconds>    time inside the scene (default: its end, fully drawn)
       --width <px>      image width (default 540; height is 16:9 portrait)
       --out <path>      file, or folder for --scene all (default .studio-media/frames/)
+  npm run studio -- thumbnail <project> [options]  YouTube Shorts thumbnail, 1080×1920 PNG
+      --title <text>    big title; "|" forces a line break
+      --scene <n>       scene to show (default 1)
+      --at <seconds>    moment in the scene (default: its end)
+      --out <file>      default .studio-media/publishing/<project>/thumbnail.png
+  npm run studio -- srt <project> [--out <file>]   captions file for YouTube (default .../publishing/<project>/captions.srt)
   npm run studio -- voice <project> [--scene <n>]  narrate with your cloned voice (Studio must be running)
       --url <url>       Studio address (default http://localhost:5173)
 
@@ -37,6 +46,9 @@ const MS_PER_SECOND = 1000;
 const DEFAULT_WIDTH = 540;
 const PORTRAIT = 16 / 9;
 const FRAMES_DIR = join(MEDIA_ROOT, 'frames');
+const PUBLISH_DIR = join(MEDIA_ROOT, 'publishing');
+// Largest thumbnail the YouTube phone app accepts.
+const PHONE_THUMB_BYTES = 2 * 1024 * 1024;
 const secs = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 
 class UsageError extends Error {}
@@ -123,9 +135,38 @@ async function frames(p: Project, options: { scene?: string; at?: string; width?
   }
 }
 
+// Where publishing files for a project go unless --out says otherwise.
+async function publishPath(p: Project, file: string, out?: string): Promise<string> {
+  const path = resolve(out ?? join(PUBLISH_DIR, fileSlug(p.name), file));
+  await mkdir(dirname(path), { recursive: true });
+  return path;
+}
+
+async function thumbnail(p: Project, options: { title?: string; scene?: string; at?: string; out?: string }) {
+  if (!options.title?.trim()) { throw new UsageError('--title is required'); }
+  const scene = Number(options.scene ?? 1);
+  if (!Number.isInteger(scene) || scene < 1 || scene > p.scenes.length) { throw new UsageError(`--scene must be 1–${p.scenes.length}`); }
+  const at = options.at === undefined ? Infinity : Number(options.at) * MS_PER_SECOND;
+  if (Number.isNaN(at) || at < 0) { throw new UsageError('--at must be seconds inside the scene'); }
+
+  const png = await renderPng(thumbnailSvg(p, { scene: scene - 1, at, title: options.title }, measureText));
+  const file = await publishPath(p, 'thumbnail.png', options.out);
+  await writeFile(file, png);
+  console.log(file);
+  if (png.length > PHONE_THUMB_BYTES) { console.log('Over 2 MB: upload it from YouTube Studio on a computer, not the phone app.'); }
+}
+
+async function srt(p: Project, options: { out?: string }) {
+  const text = toSrt(p);
+  if (!text) { throw new UsageError(`${p.name} has no CC lines. Run voice first.`); }
+  const file = await publishPath(p, 'captions.srt', options.out);
+  await writeFile(file, text);
+  console.log(file);
+}
+
 async function main(argv: string[]): Promise<number> {
   const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: {
-    scene: { type: 'string' }, at: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
+    scene: { type: 'string' }, at: { type: 'string' }, title: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
   } });
   const [command, query] = positionals;
   if (!command || command === 'help') { console.log(HELP); return 0; }
@@ -137,6 +178,8 @@ async function main(argv: string[]): Promise<number> {
     case 'scenes': listScenes(findProject(projects, query)); return 0;
     case 'check': return check(findProject(projects, query), components);
     case 'frame': await frames(findProject(projects, query), values); return 0;
+    case 'thumbnail': await thumbnail(findProject(projects, query), values); return 0;
+    case 'srt': await srt(findProject(projects, query), values); return 0;
     case 'voice': return runVoice(findProject(projects, query).id, values);
     default: throw new UsageError(`Unknown command "${command}"\n\n${HELP}`);
   }

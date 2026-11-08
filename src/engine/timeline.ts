@@ -289,6 +289,10 @@ export function moveInOrder(s: Scene, from: number, to: number): SceneElement[] 
   return elements;
 }
 
+// Text drawn over the drawing: caption or CC line, or nothing (thumbnails).
+export const FrameText = { Caption: 'caption', None: 'none' } as const;
+export type FrameText = typeof FrameText[keyof typeof FrameText];
+
 export function compileTimeline(project: Project) {
   let start=0;
   const scenes=project.scenes.map((s,index)=>{
@@ -301,7 +305,7 @@ export function compileTimeline(project: Project) {
     const entry=scenes.find(s=>time<s.offset+s.duration)??scenes[scenes.length-1];
     return {...entry,time:Math.max(0,Math.min(entry.duration,time-entry.offset))};
   };
-  const frame=(time:number,width=project.size[0],height=project.size[1])=>{
+  const frame=(time:number,width=project.size[0],height=project.size[1],text:FrameText=FrameText.Caption)=>{
     const current=locate(time);const chain=[current];
     for(let i=current.index-1;i>=0&&chain[0].scene.inherit;i--){chain.unshift({...scenes[i],time:scenes[i].duration});}
     let grid='';
@@ -313,7 +317,7 @@ export function compileTimeline(project: Project) {
     // Zoomed drawings are clipped to the page so they don't spill into the letterbox.
     const view=cameraTransform(cameraAt(current.scene.camera,current.time,project.size),project.size);
     const clip=current.scene.camera?.length?`<clipPath id="${CAMERA_CLIP}"><rect width="${project.size[0]}" height="${project.size[1]}"/></clipPath>`:'';
-    const body=`<rect width="100%" height="100%" fill="${PAPER}"/>${clip}<g${clip?` clip-path="url(#${CAMERA_CLIP})"`:''}><g transform="${view}"><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}</g></g>${usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
+    const body=`<rect width="100%" height="100%" fill="${PAPER}"/>${clip}<g${clip?` clip-path="url(#${CAMERA_CLIP})"`:''}><g transform="${view}"><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}</g></g>${text===FrameText.None?'':usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${project.size.join(' ')}" preserveAspectRatio="xMidYMid meet"><g font-family="Gaegu, cursive" fill="#222">${body}</g></svg>`;
   };
   return {duration:start,scenes,locate,frame};
