@@ -35,6 +35,7 @@ const HELP = `Sketch Studio CLI
       --title <text>    big title; "|" forces a line break
       --scene <n>       scene to show (default 1)
       --at <seconds>    moment in the scene (default: its end)
+      --focus x,y,w,h   page region to show, in project pixels (default: whole page)
       --out <file>      default .studio-media/publishing/<project>/thumbnail.png
   npm run studio -- srt <project> [--out <file>]   captions file for YouTube (default .../publishing/<project>/captions.srt)
   npm run studio -- voice <project> [--scene <n>]  narrate with your cloned voice (Studio must be running)
@@ -142,14 +143,25 @@ async function publishPath(p: Project, file: string, out?: string): Promise<stri
   return path;
 }
 
-async function thumbnail(p: Project, options: { title?: string; scene?: string; at?: string; out?: string }) {
+// "120,300,500,400" -> a page region inside the project.
+function parseFocus(p: Project, value: string | undefined) {
+  if (value === undefined) { return undefined; }
+  const [x, y, w, h] = value.split(',').map(Number);
+  const inside = [x, y, w, h].every(Number.isFinite) && x >= 0 && y >= 0 && w > 0 && h > 0
+    && x + w <= p.size[0] && y + h <= p.size[1];
+  if (!inside) { throw new UsageError(`--focus must be x,y,w,h inside the ${p.size.join('×')} page`); }
+  return { x, y, w, h };
+}
+
+async function thumbnail(p: Project, options: { title?: string; scene?: string; at?: string; focus?: string; out?: string }) {
   if (!options.title?.trim()) { throw new UsageError('--title is required'); }
   const scene = Number(options.scene ?? 1);
   if (!Number.isInteger(scene) || scene < 1 || scene > p.scenes.length) { throw new UsageError(`--scene must be 1–${p.scenes.length}`); }
   const at = options.at === undefined ? Infinity : Number(options.at) * MS_PER_SECOND;
   if (Number.isNaN(at) || at < 0) { throw new UsageError('--at must be seconds inside the scene'); }
 
-  const png = await renderPng(thumbnailSvg(p, { scene: scene - 1, at, title: options.title }, measureText));
+  const focus = parseFocus(p, options.focus);
+  const png = await renderPng(thumbnailSvg(p, { scene: scene - 1, at, title: options.title, focus }, measureText));
   const file = await publishPath(p, 'thumbnail.png', options.out);
   await writeFile(file, png);
   console.log(file);
@@ -166,7 +178,7 @@ async function srt(p: Project, options: { out?: string }) {
 
 async function main(argv: string[]): Promise<number> {
   const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: {
-    scene: { type: 'string' }, at: { type: 'string' }, title: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
+    scene: { type: 'string' }, at: { type: 'string' }, title: { type: 'string' }, focus: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
   } });
   const [command, query] = positionals;
   if (!command || command === 'help') { console.log(HELP); return 0; }

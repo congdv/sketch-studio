@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { compileTimeline, FrameText } from '../src/engine/timeline.ts';
 import { thumbnailSvg, titleLayout, THUMB_SIZE } from '../src/engine/thumbnail.ts';
 import type { Project } from '../src/engine/types.ts';
+import { PALETTE } from '../src/engine/palette.ts';
 
 // Half a font size per character, like a rough Gaegu estimate.
 const measure = (text: string, size: number) => text.length * size * 0.5;
@@ -47,7 +48,7 @@ test('title text is escaped', () => {
 
 test('title starts inside the 4:5 centre crop', () => {
   const svg = thumbnailSvg(project, { scene: 0, at: 1000, title: 'Big Title' }, measure);
-  const y = Number(svg.match(/<text x="\d+" y="(\d+)"/)![1]);
+  const y = Number(svg.match(/<text x="[\d.]+" y="(\d+)"/)![1]);
   const cropTop = (THUMB_SIZE[1] - THUMB_SIZE[0] * 5 / 4) / 2;
   assert.ok(y - layoutFont(svg) * 0.85 >= cropTop);
 });
@@ -59,3 +60,27 @@ test('a title of only bars is rejected', () => {
 function layoutFont(svg: string): number {
   return Number(svg.match(/font-size="(\d+)"/)![1]);
 }
+
+test('title is centred', () => {
+  const svg = thumbnailSvg(project, { scene: 0, at: 1000, title: 'Big Title' }, measure);
+  const font = layoutFont(svg);
+  const x = Number(svg.match(/<text x="([\d.]+)"/)![1]);
+  assert.ok(Math.abs(x + measure('Big Title', font) / 2 - THUMB_SIZE[0] / 2) <= 1);
+});
+
+test('red underline and border are rough.js strokes', () => {
+  const svg = thumbnailSvg(project, { scene: 0, at: 1000, title: 'Big Title' }, measure);
+  assert.ok(svg.includes(`stroke="${PALETTE.red}"`));
+  // The drawing box starts at x 60, so the border's rough path starts near x 50.
+  assert.ok(/d="M(4[5-9]|5[0-5])\.\d+ /.test(svg));
+});
+
+test('focus crops the drawing to a region of the page', () => {
+  const whole = thumbnailSvg(project, { scene: 0, at: 1000, title: 'T' }, measure);
+  const svg = thumbnailSvg(project, { scene: 0, at: 1000, title: 'T', focus: { x: 100, y: 100, w: 200, h: 100 } }, measure);
+  assert.notEqual(svg, whole);
+  assert.ok(svg.includes('<clipPath id="thumb-focus">'));
+  // The 200 px wide region fills the drawing width.
+  const scale = Number(svg.match(/scale\(([\d.]+)\) translate\(-100,-100\)/)![1]);
+  assert.ok(Math.abs(200 * scale - (THUMB_SIZE[0] - 120)) < 1);
+});
