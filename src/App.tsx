@@ -56,6 +56,7 @@ import { componentEntrance } from './engine/preview';
 import { emptyHistory, record, redo, undo, type History } from './engine/history';
 import { captionBox } from './engine/caption';
 import { onDiskChange } from './store/live';
+import { keepSelection } from './engine/selection';
 import { copyElements, pasteElements } from './engine/clipboard';
 
 const DEFAULT_PEN_WIDTH = 4;
@@ -154,6 +155,9 @@ export default function App({ studio }: { studio: Studio }) {
   };
   const openId = useRef(currentId);
   useEffect(() => { openId.current = currentId; }, [currentId]);
+  // Open scene, read by the live-sync handler to keep the selection.
+  const openScene = useRef(sceneIndex);
+  useEffect(() => { openScene.current = sceneIndex; }, [sceneIndex]);
   useEffect(() => {
     let timer = 0;
     const note = (text: string) => { setDiskNote(text); window.clearTimeout(timer); timer = window.setTimeout(() => setDiskNote(''), DISK_NOTE_MS); };
@@ -175,7 +179,12 @@ export default function App({ studio }: { studio: Studio }) {
         const p = u.item!;
         saver.acceptProject(p);
         setProjects((list) => list.some((x) => x.id === p.id) ? list.map((x) => x.id === p.id ? p : x) : [...list, p]);
-        if (p.id === openId.current) { setSceneIndex((i) => Math.min(i, p.scenes.length - 1)); setSelected(null); }
+        if (p.id === openId.current) {
+          // Keep the picked shape (and the side panel's scroll) when it still exists.
+          const scene = Math.min(openScene.current, p.scenes.length - 1);
+          setSceneIndex(scene);
+          setSelected((s) => keepSelection(s, p, scene));
+        }
         note(`↻ Updated from disk: ${p.name}`);
         return;
       }
