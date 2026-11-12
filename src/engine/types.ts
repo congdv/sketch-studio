@@ -1,5 +1,10 @@
 export type Point = [number, number];
 
+export type SoundKind = 'pencil' | 'pop' | 'whoosh' | 'boop' | 'swoosh';
+export type SoundChoice = 'auto' | 'off' | SoundKind;
+export interface ShapeSound { choice: SoundChoice; volume: number }
+export interface SoundEffects { enabled: boolean; volume: number }
+
 export interface ElementAnimation {
   entrance: 'draw' | 'fade' | 'grow' | 'pop' | 'slide' | 'none';
   start: number;
@@ -46,6 +51,7 @@ export interface BackgroundMusic extends SceneAudio {
 export type FillStyle = 'hachure' | 'solid' | 'zigzag' | 'cross-hatch' | 'dots' | 'dashed' | 'zigzag-line';
 
 interface Style {
+  sound?: ShapeSound;
   animation?: ElementAnimation;
   // Parts with the same group name are selected and edited together.
   group?: string;
@@ -68,6 +74,7 @@ export type LineEl = Style & { type: "line"; x1: number; y1: number; x2: number;
 export type PathEl = Style & { type: "path"; points: Point[] };
 export type ArrowEl = Style & { type: "arrow"; from: Point; to: Point };
 export type TextEl = {
+  sound?: ShapeSound;
   animation?: ElementAnimation;
   group?: string;
   hidden?: boolean;
@@ -88,6 +95,7 @@ export type ShapeElement = RectEl | EllipseEl | PolygonEl | LineEl | PathEl | Ar
 export type ElementType = ShapeElement["type"];
 
 export interface DrawingComponent {
+  sound?: ShapeSound;
   animation?: ElementAnimation;
   id: string;
   name: string;
@@ -112,6 +120,7 @@ export interface GroupEl extends DrawingComponent {
 export type FigurePose = 'stand' | 'walk' | 'point' | 'wave' | 'nod' | 'shrug' | 'cheer';
 export interface FigureAction extends TimeWindow { pose: FigurePose }
 export type FigureEl = {
+  sound?: ShapeSound;
   animation?: ElementAnimation;
   hidden?: boolean;
   type: 'figure';
@@ -176,6 +185,7 @@ export interface CaptionStyle {
 }
 
 export interface Project {
+  soundEffects?: SoundEffects;
   captionStyle?: CaptionStyle;
   // Show closed captions in the video (default on).
   cc?: boolean;
@@ -183,6 +193,7 @@ export interface Project {
   voiceId?: string;
   music?: BackgroundMusic;
   componentAnimation?: ElementAnimation;
+  componentSound?: ShapeSound;
   id: string;
   name: string;
   size: [number, number];

@@ -17,6 +17,8 @@ import { usePlayback } from './components/usePlayback';
 import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
+import { SoundEffectsPanel } from './components/SoundEffectsPanel';
+import { componentDraft, draftDrawing } from './engine/componentDraft';
 import { SubtitlesPanel } from './components/SubtitlesPanel';
 import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./engine/types";
 import { newProject } from "./store/projects";
@@ -104,8 +106,7 @@ export default function App({ studio }: { studio: Studio }) {
   const busy = generationBusy || mediaBusy;
 
   const project = draft ?? projects.find((p) => p.id === currentId) ?? projects[0];
-  const drawing = draft ? { id: draft.id, name: draft.name, size: draft.size,
-    elements: draft.scenes[0].elements,animation:draft.componentAnimation } as DrawingComponent : undefined;
+  const drawing = draft ? draftDrawing(draft) : undefined;
 
   // Timeline frame on the stage (scrub or after play); null once the scene is redrawn for editing.
   const [frameShown, setFrameShown] = useState<{ project: Project; time: number } | null>(null);
@@ -270,11 +271,7 @@ export default function App({ studio }: { studio: Studio }) {
     playback.stop();
     setPreviewing(false); setSelected(null); setSceneIndex(0); setTool(Tool.Select);
     setSaveError('');
-    // The CC guide is not drawn on the canvas (cc off) and never saved with the component.
-    const parts: Scene = { caption: '', elements: structuredClone(c.elements), ...(cues.length ? { subtitles: cues } : {}) };
-    const lastLine = Math.max(0, ...cues.map((q) => q.end));
-    setDraft({ id: c.id, name: c.name, size: c.size, componentAnimation:c.animation, cc: false,
-      scenes: [lastLine > sceneDuration(parts) ? { ...parts, duration: lastLine } : parts] });
+    setDraft(componentDraft(c, cues));
   }
 
   // Step back or forward through the open project's (or component's) edits.
@@ -862,6 +859,8 @@ export default function App({ studio }: { studio: Studio }) {
 
         {!draft && <div className="panelBody" hidden={tool !== Tool.Sound}>
           <div><h2 className="panelTitle">Sound</h2><div className="panelSub">Scene {sceneIndex + 1} · {sceneTitle}</div></div>
+          <fieldset className="panelBody" disabled={busy}><SoundEffectsPanel value={project.soundEffects}
+            onChange={soundEffects => updateProject({ ...project, soundEffects })} /></fieldset>
           <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='music'}><NarrationPanel key={`${project.id}:${sceneIndex}`} scene={scene}
             onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'narration':owner==='narration'?null:owner);}}
             onChange={updateScene}/></fieldset>

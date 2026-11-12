@@ -4,6 +4,7 @@ import { elementAnimations } from './timeline.ts';
 import { parseAnimation } from './animation.ts';
 import { MAX_GAP, MIN_GAP, isFillStyle } from './hatch.ts';
 import { canMorph } from './outline.ts';
+import { parseShapeSound } from './soundSettings.ts';
 
 const MAX_ELEMENTS = 200;
 const MAX_DIMENSION = 4000;
@@ -54,17 +55,19 @@ function morphTarget(a: ElementAnimation | undefined): ElementAnimation | undefi
 function shape(value: unknown): ShapeElement {
   const e = record(value);
   const animation=morphTarget(parseAnimation(e.animation));
+  const sound = parseShapeSound(e.sound);
   const group = e.group === undefined ? {} : { group: text(e.group, 'Group') };
   const hidden = e.hidden === true ? { hidden: true } : {};
   const n = (key: string) => number(e[key], key);
   const positive = (key: string) => number(e[key], key, 0.1, MAX_DIMENSION);
   if (e.type === 'text') {
-    return { ...(animation?{animation}:{}),...group,...hidden,type: 'text', x: n('x'), y: n('y'), text: text(e.text, 'Text'),
+    return { ...(sound ? { sound } : {}), ...(animation?{animation}:{}),...group,...hidden,type: 'text', x: n('x'), y: n('y'), text: text(e.text, 'Text'),
       size: e.size === undefined ? 32 : positive('size'),
       weight: e.weight === undefined ? 400 : number(e.weight, 'weight', 100, 900),
       color: e.color === undefined ? 'ink' : text(e.color, 'Color') };
   }
   const style = {
+    ...(sound ? { sound } : {}),
     ...(animation?{animation}:{}),
     ...group,
     ...hidden,
@@ -99,7 +102,8 @@ export function parseComponent(value: unknown): DrawingComponent {
     throw new Error(`Component needs an elements array (up to ${MAX_ELEMENTS})`);
   }
   const animation=parseAnimation(c.animation);
-  return { ...(animation?{animation}:{}),id: text(c.id, 'ID'), name: text(c.name, 'Name'), size, elements: c.elements.map(shape) };
+  const sound = parseShapeSound(c.sound);
+  return { ...(sound ? { sound } : {}), ...(animation?{animation}:{}),id: text(c.id, 'ID'), name: text(c.name, 'Name'), size, elements: c.elements.map(shape) };
 }
 
 export function placeComponent(c: DrawingComponent, [x, y]: Point): GroupEl {
@@ -120,8 +124,8 @@ function copyName(name: string, library: DrawingComponent[]): string {
 export function componentVariant(placed: GroupEl, library: DrawingComponent[], id: string): { component: DrawingComponent; copy: GroupEl } {
   // An edited (detached) copy is its own drawing; a linked one is the library's.
   const source = placed.detached ? undefined : library.find((c) => c.id === placed.componentId);
-  const { animation, name, size, elements } = source ?? placed;
-  const component: DrawingComponent = { ...(animation && source ? { animation } : {}), id, name: copyName(name, library),
+  const { animation, sound, name, size, elements } = source ?? placed;
+  const component: DrawingComponent = { ...(sound ? { sound: { ...sound } } : {}), ...(animation && source ? { animation } : {}), id, name: copyName(name, library),
     size: [...size], elements: structuredClone(elements) };
   const copy: GroupEl = { ...structuredClone(placed), componentId: id, id, name: component.name };
   return { component, copy };
@@ -134,7 +138,8 @@ export function syncComponent(p: Project, c: DrawingComponent): Project {
     if (e.type !== 'group' || e.componentId !== c.id || e.detached) { return e; }
     const fit = Math.min(e.size[0] / c.size[0], e.size[1] / c.size[1]);
     const animation = e.animation ?? c.animation;
-    return { ...e, ...structuredClone(c), scale: e.scale * fit, ...(animation ? { animation } : {}) };
+    const sound = e.sound ?? c.sound;
+    return { ...e, ...structuredClone(c), scale: e.scale * fit, ...(animation ? { animation } : {}), ...(sound ? { sound } : {}) };
   }) })) };
 }
 

@@ -1,4 +1,5 @@
-import type { Cue, ElementAnimation, EmphasisKind, SceneElement } from '../engine/types';
+import type { Cue, ElementAnimation, EmphasisKind, SceneElement, ShapeSound, SoundChoice } from '../engine/types';
+import { SOUND_KINDS, SOUND_LIBRARY } from '../engine/sounds';
 import { EMPHASES, ENTRANCES, EXITS, MOTIONS } from '../engine/animation';
 import { AnimationPreview } from './AnimationPreview';
 import { Card, Segmented, Stepper } from './ui';
@@ -38,13 +39,15 @@ interface Props {
   sceneMs?: number;
   // CC lines of the scene, to start this shape exactly when a line is spoken.
   cues?: Cue[];
+  sound?: ShapeSound;
+  onSound?: (sound: ShapeSound) => void;
 }
 
 const seconds = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(n * 1000) / 1000));
 
 // How a shape comes in and what it does while it stays.
-export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay, playLabel = '▶ Play in scene', sceneMs, cues = [] }: Props) {
+export function MotionCard({ animation: a, custom, element, hint, onChange, onPlay, playLabel = '▶ Play in scene', sceneMs, cues = [], sound, onSound }: Props) {
   const set = (patch: Partial<ElementAnimation>) => onChange({ ...a, ...patch });
   const nudge = (key: 'start' | 'duration' | 'period' | 'amount', delta: number, min: number, max: number) =>
     () => set({ [key]: clamp(a[key] + delta, min, max) });
@@ -84,6 +87,17 @@ export function MotionCard({ animation: a, custom, element, hint, onChange, onPl
 
   return <Card title="Motion" action={onPlay && <button type="button" className="btn btn-text" onClick={onPlay}>{playLabel}</button>}>
     {element && <AnimationPreview element={element} animation={a} />}
+    {onSound && <>
+      <label className="inline"><span>Sound effect</span><select className="select" aria-label="Shape sound effect" value={sound?.choice ?? 'auto'}
+        onChange={e => onSound({ choice: e.target.value as SoundChoice, volume: sound?.volume ?? 1 })}>
+        <option value="auto">Auto · follows motion</option><option value="off">Off</option>
+        {SOUND_KINDS.map(kind => <option key={kind} value={kind}>{SOUND_LIBRARY[kind].label}</option>)}
+      </select></label>
+      <label className="range"><span>Shape sound volume</span><input aria-label="Shape sound volume" type="range" min="0" max="1" step="0.01"
+        disabled={sound?.choice === 'off'} value={sound?.volume ?? 1} onChange={e => onSound({ choice: sound?.choice ?? 'auto', volume: Number(e.target.value) })} />
+        <span>{Math.round((sound?.volume ?? 1) * 100)}</span></label>
+      <span className="hint">Enable motion sound effects in Sound to hear these. Looping motions stay silent.</span>
+    </>}
     <span className="hint">How it comes in</span>
     <Segmented label="Entrance" value={a.entrance} onChange={(entrance) => set({ entrance })}
       options={ENTRANCES.map((v) => ({ value: v, label: v }))} />

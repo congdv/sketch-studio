@@ -8,6 +8,8 @@ import { readAudio } from './audio.ts';
 import { FFMPEG, MEDIA_ROOT, UUID } from './process.ts';
 import { exportProject } from './validate.ts';
 import { renderPixels } from './render.ts';
+import { soundEvents } from '../../src/engine/sounds.ts';
+import { effectMix } from './soundMix.ts';
 
 
 export const EXPORT_DIR=join(MEDIA_ROOT,'exports');
@@ -32,7 +34,9 @@ export async function encodeProject(project:Project,path:string,signal:AbortSign
     args.push('-i',asset.path);
     clips.push({offset:0,volume:music.volume,music,end:music.loop?timeline.duration:Math.min(timeline.duration,asset.audio.duration)});
   }
-  if(clips.length){
+  const effects=effectMix(soundEvents(project),clips.length+1);
+  args.push(...effects.inputs);
+  if(clips.length||effects.labels.length){
     const filters=clips.map((c,i)=>{
       if(!c.music){return `[${i+1}:a]volume=${c.volume},adelay=${Math.round(c.offset)}:all=1[a${i}]`;}
       const end=c.end!/1000;const fades:string[]=[];
@@ -40,7 +44,10 @@ export async function encodeProject(project:Project,path:string,signal:AbortSign
       if(c.music.fadeOut){const fade=Math.min(c.music.fadeOut/1000,end);fades.push(`afade=t=out:st=${end-fade}:d=${fade}`);}
       return `[${i+1}:a]atrim=duration=${end},asetpts=PTS-STARTPTS,volume=${c.volume}${fades.length?','+fades.join(','):''}[a${i}]`;
     });
-    filters.push(`${clips.map((_,i)=>`[a${i}]`).join('')}amix=inputs=${clips.length}:normalize=0${project.music?',alimiter=limit=0.95:level=false':''},apad[audio]`);
+    filters.push(...effects.filters);
+    const labels=[...clips.map((_,i)=>`[a${i}]`),...effects.labels];
+    const limiter=effects.labels.length?',alimiter=limit=0.95:level=false:latency=true':project.music?',alimiter=limit=0.95:level=false':'';
+    filters.push(`${labels.join('')}amix=inputs=${labels.length}:normalize=0${limiter},apad[audio]`);
     args.push('-filter_complex',filters.join(';'),'-map','0:v:0','-map','[audio]','-c:a','aac','-b:a','192k','-ar','48000');
   }else{args.push('-an');}
   args.push('-t',String(timeline.duration/1000),'-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-movflags','+faststart',path);

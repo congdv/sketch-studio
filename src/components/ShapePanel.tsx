@@ -115,6 +115,7 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
     {element.type === 'figure' && <FigureCard figure={element} shownAt={animation.start + animation.duration} sceneMs={sceneMs} onChange={onChange} />}
 
     <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay} sceneMs={sceneMs} cues={cues}
+      sound={element.sound} onSound={sound => onChange({ ...element, sound })}
       onChange={(next) => onChange({ ...element, animation: next })} />
 
     {onSplitMorph && <button type="button" className="btn btn-text" onClick={onSplitMorph}>⤳ Stop morphing · keep both shapes</button>}

@@ -1,6 +1,7 @@
 import type { FigureAction, FigureEl, FigurePose, Point } from './types.ts';
 import type { Bounds } from './geometry.ts';
 import { parseAnimation } from './animation.ts';
+import { parseShapeSound } from './soundSettings.ts';
 
 // Built-in stick figure. Feet stand on (x, y); it is `height` tall and faces right
 // unless facing is 'left'. Actions play poses over scene time; between them it stands.
@@ -139,8 +140,10 @@ export function parseFigure(value: unknown): FigureEl {
     return { pose: a.pose, start: a.start, duration: a.duration };
   });
   const animation = parseAnimation(f.animation);
+  const sound = parseShapeSound(f.sound);
   return {
     type: 'figure', x: f.x, y: f.y, height: f.height, actions,
+    ...(sound ? { sound } : {}),
     ...(f.facing ? { facing: f.facing } : {}),
     ...(f.stroke === undefined ? {} : { stroke: f.stroke }),
     ...(f.width === undefined ? {} : { width: f.width }),
