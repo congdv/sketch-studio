@@ -1,4 +1,5 @@
 import { bounds, moveElement } from '../engine/geometry';
+import type { Ref } from 'react';
 import { NO_COLOR } from '../engine/palette';
 import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
@@ -30,6 +31,7 @@ interface Props {
   sceneMs?: number;
   cues?: Cue[];
   onPlay?: () => void;
+  soundInput?: Ref<HTMLSelectElement>;
   // Add a hand-drawn circle or underline that draws in right after this shape.
   onHighlight?: (kind: HighlightKind) => void;
   // Morphing shape: put the shape it turns into back as its own shape.
@@ -46,7 +48,7 @@ function num(label: string, value: number, update: (value: number) => void, min?
 }
 
 // Selected shape: name, place, colour, motion, duplicate and delete.
-export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onCopy, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues, onHighlight, onSplitMorph }: Props) {
+export function ShapePanel({ element, mark, animation, onChange, onDelete, onDuplicate, onCopy, onDeselect, onEditComponent, onMakeComponent, insideCount = 0, onPlay, sceneMs, cues, onHighlight, onSplitMorph, soundInput }: Props) {
   const box = bounds(element);
   const move = (dx: number, dy: number) => onChange(moveElement(element, dx, dy));
 
@@ -115,7 +117,7 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
     {element.type === 'figure' && <FigureCard figure={element} shownAt={animation.start + animation.duration} sceneMs={sceneMs} onChange={onChange} />}
 
     <MotionCard animation={animation} custom={!!element.animation} element={element} onPlay={onPlay} sceneMs={sceneMs} cues={cues}
-      sound={element.sound} onSound={sound => onChange({ ...element, sound })}
+      soundInput={soundInput} sound={element.sound} onSound={sound => onChange({ ...element, sound })}
       onChange={(next) => onChange({ ...element, animation: next })} />
 
     {onSplitMorph && <button type="button" className="btn btn-text" onClick={onSplitMorph}>⤳ Stop morphing · keep both shapes</button>}

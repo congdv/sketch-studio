@@ -101,6 +101,7 @@ export default function App({ studio }: { studio: Studio }) {
   const returnScene = useRef(0);
   const returnTool = useRef<Tool>(Tool.Select);
   const stage = useRef<Stage | null>(null);
+  const soundInput = useRef<HTMLSelectElement | null>(null);
   const [mediaOwner,setMediaOwner]=useState<'narration'|'music'|null>(null);
   const mediaBusy=mediaOwner!==null;
   const busy = generationBusy || mediaBusy;
@@ -688,7 +689,7 @@ export default function App({ studio }: { studio: Studio }) {
       }} />
     : element && selected !== null && <ShapePanel key={`${sceneKey}:${selected}`} element={element} mark={marks[selected]}
     animation={animations[selected]} onChange={(next) => updateElement(selected, next)} onDelete={deleteElement} onDuplicate={duplicateElement} onCopy={copySelection}
-    onDeselect={() => setSelected(null)}
+    soundInput={soundInput} onDeselect={() => setSelected(null)}
     onEditComponent={draft || element.type !== 'group' ? undefined : () => {
       // The copy's own drawing; the library's default motion if it has one.
       const motion = components.find((item) => item.id === element.componentId)?.animation;
@@ -890,6 +891,10 @@ export default function App({ studio }: { studio: Studio }) {
       </aside>
 
       <Timeline scenes={playback.timeline.scenes} sceneIndex={sceneIndex} time={playback.time}
+        soundEffects={draft ? undefined : project.soundEffects} onSoundSelect={(i) => {
+          selectElement(i, false, true);
+          requestAnimationFrame(() => soundInput.current?.focus());
+        }}
         playing={mode === Mode.Play} audioFocus={tool === Tool.Sound} selected={selected} music={draft ? undefined : project.music}
         onSelect={selectElement} onScrub={(t) => { setSelected(null); playback.seek(t); }}
         onRetime={retimeElement} onScene={goScene} onAddScene={draft ? undefined : addScene} onAiScene={draft ? undefined : openSceneWriter} onAudio={() => { if (!draft) { pickTool(Tool.Sound); } }} narration={!draft}

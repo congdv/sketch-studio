@@ -1,4 +1,4 @@
-import type { ElementAnimation, Project, SoundKind } from './types.ts';
+import type { ElementAnimation, Project, Scene, SoundEffects, SoundKind } from './types.ts';
 import { elementAnimations, sceneDuration } from './timeline.ts';
 
 export type { SoundKind, SoundChoice } from './types.ts';
@@ -20,36 +20,50 @@ function entranceSound(a: ElementAnimation): SoundKind | undefined {
   return undefined;
 }
 
+export interface ShapeSoundEvent extends SoundEvent { elementIndex: number }
+
+// Keep owners for timeline markers; playback combines identical simultaneous sounds.
+export function sceneSoundEvents(scene: Scene, settings?: SoundEffects): ShapeSoundEvent[] {
+  if (!settings?.enabled) { return []; }
+  const events = new Map<string, ShapeSoundEvent>();
+  const sceneMs = sceneDuration(scene);
+  const animations = elementAnimations(scene);
+  scene.elements.forEach((element, elementIndex) => {
+    const choice = element.sound?.choice ?? 'auto';
+    const volume = settings.volume * (element.sound?.volume ?? 1);
+    if (choice === 'off' || volume <= 0) { return; }
+    const a = animations[elementIndex];
+    const add = (start: number, auto?: SoundKind, drawMs?: number) => {
+      const kind = choice === 'auto' ? auto : choice;
+      if (!kind || start >= sceneMs || start < 0) { return; }
+      const duration = Math.min(SOUND_LIBRARY[kind].duration, sceneMs - start, kind === 'pencil' ? drawMs ?? Infinity : Infinity);
+      if (duration <= 0) { return; }
+      const key = `${elementIndex}:${start}:${kind}`;
+      const previous = events.get(key);
+      events.set(key, { elementIndex, kind, start, duration: Math.max(duration, previous?.duration ?? 0), volume });
+    };
+    if (a.entrance !== 'none') { add(a.start, entranceSound(a), a.entrance === 'draw' ? a.duration : undefined); }
+    if (a.move) { add(a.move.start, 'whoosh'); }
+    if (a.morph) { add(a.morph.start, 'whoosh'); }
+    if (a.emphasis) { add(a.emphasis.start, a.emphasis.kind === 'jump' || a.emphasis.kind === 'zoom' ? 'boop' : undefined); }
+    if (a.exit && a.exit !== 'none' && a.exitStart !== undefined) { add(a.exitStart, a.exit === 'slide' || a.exit === 'shrink' ? 'swoosh' : undefined); }
+  });
+  return [...events.values()].sort((a, b) => a.start - b.start);
+}
+
 // One schedule for playback and export, using only this scene's new elements.
 export function soundEvents(project: Project): SoundEvent[] {
   if (!project.soundEffects?.enabled) { return []; }
   const events = new Map<string, SoundEvent>();
   let offset = 0;
   for (const scene of project.scenes) {
-    const sceneMs = sceneDuration(scene);
-    const animations = elementAnimations(scene);
-    scene.elements.forEach((element, i) => {
-      const choice = element.sound?.choice ?? 'auto';
-      const volume = project.soundEffects!.volume * (element.sound?.volume ?? 1);
-      if (choice === 'off' || volume <= 0) { return; }
-      const a = animations[i];
-      const add = (start: number, auto?: SoundKind, drawMs?: number) => {
-        const kind = choice === 'auto' ? auto : choice;
-        if (!kind || start >= sceneMs || start < 0) { return; }
-        const duration = Math.min(SOUND_LIBRARY[kind].duration, sceneMs - start, kind === 'pencil' ? drawMs ?? Infinity : Infinity);
-        if (duration <= 0) { return; }
-        const at = offset + start;
-        const key = `${at}:${kind}`;
-        const previous = events.get(key);
-        events.set(key, { kind, start: at, duration: Math.max(duration, previous?.duration ?? 0), volume: Math.max(volume, previous?.volume ?? 0) });
-      };
-      if (a.entrance !== 'none') { add(a.start, entranceSound(a), a.entrance === 'draw' ? a.duration : undefined); }
-      if (a.move) { add(a.move.start, 'whoosh'); }
-      if (a.morph) { add(a.morph.start, 'whoosh'); }
-      if (a.emphasis) { add(a.emphasis.start, a.emphasis.kind === 'jump' || a.emphasis.kind === 'zoom' ? 'boop' : undefined); }
-      if (a.exit && a.exit !== 'none' && a.exitStart !== undefined) { add(a.exitStart, a.exit === 'slide' || a.exit === 'shrink' ? 'swoosh' : undefined); }
-    });
-    offset += sceneMs;
+    for (const event of sceneSoundEvents(scene, project.soundEffects)) {
+      const start = offset + event.start;
+      const key = `${start}:${event.kind}`;
+      const previous = events.get(key);
+      events.set(key, { kind: event.kind, start, duration: Math.max(event.duration, previous?.duration ?? 0), volume: Math.max(event.volume, previous?.volume ?? 0) });
+    }
+    offset += sceneDuration(scene);
   }
   return [...events.values()].sort((a, b) => a.start - b.start);
 }

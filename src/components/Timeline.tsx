@@ -1,9 +1,10 @@
-import type { PointerEvent } from 'react';
-import type { BackgroundMusic, Cue, Scene } from '../engine/types';
+import { Fragment, type PointerEvent } from 'react';
+import type { BackgroundMusic, Cue, Scene, SoundEffects } from '../engine/types';
 import { CueEdge, moveCue, resizeCue, snapToCue } from '../engine/subtitles';
 import { elementAnimations, elementOrder } from '../engine/timeline';
 import { shapeGlyph, shapeName } from './shapeLabel';
 import { MicIcon } from './icons';
+import { sceneSoundEvents, SOUND_LIBRARY } from '../engine/sounds';
 
 const MS_PER_SECOND = 1000;
 const LONG_SCENE_MS = 16000;
@@ -23,6 +24,8 @@ interface Props {
   audioFocus: boolean;
   selected: number | null;
   music?: BackgroundMusic;
+  soundEffects?: SoundEffects;
+  onSoundSelect?: (index: number) => void;
   onSelect: (index: number) => void;
   onScrub: (time: number) => void;
   onRetime: (index: number, startMs: number) => void;
@@ -65,7 +68,7 @@ const secs = (ms: number) => (ms / MS_PER_SECOND).toFixed(1);
 //   CC Captions    [line][line][line]
 //   1 T Title      [draw 2.2s]
 //   2 ❖ Poppy           [draw 3.0s][∿ sway.......]
-export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, onSelect, onScrub, onRetime, onScene, onAddScene, onAiScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect, onFit }: Props) {
+export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, selected, music, soundEffects, onSelect, onSoundSelect = onSelect, onScrub, onRetime, onScene, onAddScene, onAiScene, onAudio, onCues, narration = true, selectedCue = null, onCueSelect, onFit }: Props) {
   const entry = scenes[sceneIndex];
   const dur = entry.duration;
   const inScene = time >= entry.offset && time <= entry.offset + dur;
@@ -96,6 +99,7 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
 
   const marks = elementOrder(entry.scene);
   const animations = elementAnimations(entry.scene);
+  const sounds = sceneSoundEvents(entry.scene, soundEffects);
   const lanes = entry.scene.elements
     .map((el, i) => ({ el, i, a: animations[i], order: marks[i].order }))
     .sort((x, y) => x.order - y.order || x.i - y.i);
@@ -146,7 +150,10 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
 
     <div className="tlGrid tlHead">
       <div>Scene {sceneIndex + 1} · {secs(dur)}s{onFit && !playing && <button type="button" className="tlFit"
-        title="Trim to 0.5s after the last shape, CC line or voice clip" onClick={onFit}>⇤ fit</button>} · drag bars to retime</div>
+        title="Trim to 0.5s after the last shape, CC line or voice clip" onClick={onFit}>⇤ fit</button>} · drag bars to retime
+        {narration && <button type="button" className="tlFit" onClick={onAudio}
+          title="Open Sound to enable motion effects or change their volume">♪ Effects {soundEffects?.enabled ? soundEffects.volume > 0 ? 'on' : 'muted' : 'off'}</button>}
+      </div>
       <div className="tlRuler" onPointerDown={scrubDown}>{ticks.map((k) => <span key={k}>{k}</span>)}</div>
     </div>
 
@@ -189,7 +196,9 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
         // Exit: a block where it leaves; the loop tail stops there.
         const exiting = a.exit && a.exit !== 'none' && a.exitStart !== undefined;
         const gone = exiting ? Math.min(dur, a.exitStart!) : dur;
-        return <div key={i} className={`tlGrid tlLane ${state}`}>
+        const effects = sounds.filter(sound => sound.elementIndex === i);
+        const names = [...new Set(effects.map(sound => SOUND_LIBRARY[sound.kind].label))].join(' · ');
+        return <Fragment key={i}><div className={`tlGrid tlLane ${state}`}>
           <button type="button" className="tlLabel" onClick={() => onSelect(i)}>
             <span className="num">{order}</span><span className="glyph">{shapeGlyph(el.type)}</span><span className="name">{shapeName(el)}</span>
           </button>
@@ -200,7 +209,25 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
               {a.duration / dur > LABEL_MIN_FRACTION ? `${a.entrance} ${secs(a.duration)}s` : ''}
             </div>
           </div>
-        </div>;
+        </div>
+        {effects.length > 0 && <div className={`tlGrid tlLane tlSoundLane ${state}`}>
+          <button type="button" className="tlLabel" onClick={() => onSoundSelect(i)} title={`Choose sound for ${shapeName(el)}`}>
+            <span className="num">♪</span><span className="name">{names}</span>
+          </button>
+          <div className="tlTrack" onPointerDown={scrubDown}>
+            {effects.map(effect => {
+              const label = SOUND_LIBRARY[effect.kind].label;
+              const description = `${label} · ${(effect.start / MS_PER_SECOND).toFixed(2)}s · ${effect.duration}ms · ${shapeName(el)}. Choose sound`;
+              const active = playing && t >= effect.start && t < effect.start + effect.duration;
+              return <button key={`${effect.start}:${effect.kind}`} type="button" className={`tlSoundMarker${active ? ' active' : ''}`} title={description} aria-label={description}
+                style={{ left: pct(effect.start, dur), width: pct(effect.duration, dur), maxWidth: pct(dur - effect.start, dur) }}
+                onPointerDown={e => e.stopPropagation()} onClick={() => onSoundSelect(i)}>
+                <span aria-hidden="true">♪</span>{effect.duration / dur > LABEL_MIN_FRACTION && <span>{label}</span>}
+              </button>;
+            })}
+          </div>
+        </div>}
+        </Fragment>;
       })}
 
       {music && <div className={`tlGrid tlLane ${audioFocus ? 'tall' : ''}`}>
