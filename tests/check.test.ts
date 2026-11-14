@@ -84,11 +84,13 @@ const video = (n: number, ms: number, over: (i: number) => Partial<Scene> = () =
     elements: [{ type: 'rect' as const, x: 100, y: 100, w: 50, h: 50, animation: anim(0, 500) }], ...over(i) })) });
 const videoMessages = (p: Project) => projectIssues(p, []).filter((i) => i.scene === undefined).map((i) => i.message).join(' | ');
 
-test('Shorts length: 50-75 s is fine, shorter or longer is flagged', () => {
-  const cta = (i: number) => i === 3 ? { narration: 'Like, subscribe, and comment your answer.' } : {};
-  assert.equal(videoMessages(video(6, 10000, cta)), '');
-  assert.match(videoMessages(video(3, 10000)), /30\.0s/);
-  assert.match(videoMessages(video(9, 10000, cta)), /90\.0s/);
+test('Shorts length: 50-90 s is fine, outside the range is flagged', () => {
+  for (const duration of [50_000, 60_000, 75_000, 80_000, 90_000]) {
+    const lengthIssues = projectIssues(video(1, duration), []).filter((issue) => issue.message.startsWith('video is'));
+    assert.deepEqual(lengthIssues, [], `${duration}ms is within the range`);
+  }
+  assert.match(videoMessages(video(1, 49_999)), /aim for 50–90s/);
+  assert.match(videoMessages(video(1, 90_001)), /aim for 50–90s/);
 });
 
 test('the hook: something on screen at once and a first sentence under 3 s', () => {
@@ -98,10 +100,10 @@ test('the hook: something on screen at once and a first sentence under 3 s', () 
   assert.match(messages(slow), /hook/);
 });
 
-test('a video of 40 s or more asks to like, subscribe and comment around 40 s', () => {
-  assert.match(videoMessages(video(6, 10000)), /subscribe/);
-  const cta = video(6, 10000, (i) => i === 3 ? { narration: 'If this helped, subscribe and comment below.' } : {});
-  assert.doesNotMatch(videoMessages(cta), /subscribe/);
+test('engagement requests are optional regardless of timing', () => {
+  assert.equal(videoMessages(video(6, 10000)), '');
   const early = video(6, 10000, (i) => i === 0 ? { narration: 'Subscribe now. Then more.' } : {});
-  assert.match(videoMessages(early), /subscribe/, 'too early to count');
+  assert.equal(videoMessages(early), '');
+  const later = video(6, 10000, (i) => i === 3 ? { narration: 'Subscribe and comment below.' } : {});
+  assert.equal(videoMessages(later), '');
 });

@@ -22,18 +22,11 @@ const MS_PER_SECOND = 1000;
 // Shapes may poke a little past the edge (rough strokes, arrow heads).
 const EDGE_SLACK = 4;
 const DEFAULT_TEXT_SIZE = 32;
-// YouTube Shorts playbook: 50-75 s, a hook in the first 3 s, and a
-// like/subscribe/comment ask around 40 s.
+// Shorts target: 50–90 s, with a hook in the first 3 s.
 const SHORT_MIN_MS = 50_000;
-const SHORT_MAX_MS = 75_000;
+const SHORT_MAX_MS = 90_000;
 const HOOK_MS = 3000;
 const FIRST_VISUAL_MS = 500;
-// Videos at least this long need the ask; it is looked for between CTA_FROM and CTA_TO.
-const CTA_NEEDED_MS = 40_000;
-const CTA_FROM_MS = 30_000;
-const CTA_TO_MS = 55_000;
-const CTA_WORDS = /\b(subscribe|comment)/i;
-
 // Visual first: words of loose text a scene may show (a title plus short labels).
 const MAX_SCREEN_WORDS = 12;
 // Gaegu averages about 0.42 of the font size per character.
@@ -126,24 +119,15 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
 
 const secs = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 
-// Whole-video Shorts checks: length, and the like/subscribe/comment ask around 40 s.
+// Whole-video Shorts length check.
 function videoIssues(project: Project): Issue[] {
   const issues: Issue[] = [];
   const lengths = project.scenes.map(sceneDuration);
   const total = lengths.reduce((sum, ms) => sum + ms, 0);
   if (total < SHORT_MIN_MS || total > SHORT_MAX_MS) {
-    issues.push({ message: `video is ${secs(total)}; Shorts that hold attention for 50–75s do best` });
+    issues.push({ message: `video is ${secs(total)}; aim for 50–90s` });
   }
 
-  let offset = 0;
-  const asks = project.scenes.some((s, i) => {
-    const start = offset;
-    offset += lengths[i];
-    return start < CTA_TO_MS && offset > CTA_FROM_MS && CTA_WORDS.test(s.narration ?? '');
-  });
-  if (total >= CTA_NEEDED_MS && !asks) {
-    issues.push({ message: 'no "like, subscribe and comment" ask around 40s (between 30s and 55s)' });
-  }
   return issues;
 }
 
