@@ -10,6 +10,7 @@ import { exportProject } from './validate.ts';
 import { renderPixels } from './render.ts';
 import { soundEvents } from '../../src/engine/sounds.ts';
 import { effectMix } from './soundMix.ts';
+import { exportSize, formatLimits, videoFormat } from '../../src/engine/format.ts';
 
 
 export const EXPORT_DIR=join(MEDIA_ROOT,'exports');
@@ -17,8 +18,14 @@ export interface ExportJob {id:string;projectId?:string;status:'rendering'|'comp
 const jobs=new Map<string,ExportJob>();
 const controllers=new Map<string,AbortController>();
 
+// Frame size follows the canvas: portrait Short or landscape long video.
+function defaultOptions(project:Project){
+  const [width,height]=exportSize(project.size);
+  return {width,height,fps:30};
+}
+
 export async function encodeProject(project:Project,path:string,signal:AbortSignal,onProgress:(n:number)=>void,
-  options={width:1080,height:1920,fps:30}):Promise<void>{
+  options=defaultOptions(project)):Promise<void>{
   const timeline=compileTimeline(project);
   const args=['-nostdin','-y','-v','error','-f','rawvideo','-pixel_format','rgba','-video_size',`${options.width}x${options.height}`,'-framerate',String(options.fps),'-i','pipe:0'];
   const clips:{offset:number;volume:number;music?:BackgroundMusic;end?:number}[]=[];
@@ -83,7 +90,7 @@ export async function startExport(value:unknown):Promise<ExportJob>{
   await mkdir(EXPORT_DIR,{recursive:true});
   const id=crypto.randomUUID();const controller=new AbortController();
   const job:ExportJob={id,projectId:project.id,status:'rendering',progress:0,name:project.name,duration:timeline.duration};
-  const timeout=setTimeout(()=>controller.abort(),20*60*1000);
+  const timeout=setTimeout(()=>controller.abort(),formatLimits(videoFormat(project.size)).exportTimeout);
   jobs.set(id,job);controllers.set(id,controller);
   void encodeProject(project,join(EXPORT_DIR,`${id}.mp4`),controller.signal,n=>{job.progress=n;})
     .then(()=>{job.status='complete';})

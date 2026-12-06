@@ -19,6 +19,7 @@ import { toSrt } from '../src/engine/subtitles.ts';
 import { fileSlug } from '../src/engine/filename.ts';
 import type { DrawingComponent, Project } from '../src/engine/types.ts';
 import { runVoice } from './voice.ts';
+import { previewHeight } from '../src/engine/format.ts';
 
 const HELP = `Sketch Studio CLI
 
@@ -29,9 +30,9 @@ const HELP = `Sketch Studio CLI
   npm run studio -- frame <project> [options]      render PNG frames to look at
       --scene <n|all>   scene number (default 1) or every scene
       --at <seconds>    time inside the scene (default: its end, fully drawn)
-      --width <px>      image width (default 540; height is 16:9 portrait)
+      --width <px>      image width (default 540; height follows the video's aspect)
       --out <path>      file, or folder for --scene all (default .studio-media/frames/)
-  npm run studio -- thumbnail <project> [options]  YouTube Shorts thumbnail, 1080×1920 PNG
+  npm run studio -- thumbnail <project> [options]  YouTube thumbnail PNG: Short 1080×1920, long video 1280×720
       --title <text>    big title; "|" forces a line break
       --scene <n>       scene to show (default 1)
       --at <seconds>    moment in the scene (default: its end)
@@ -45,7 +46,6 @@ const HELP = `Sketch Studio CLI
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_WIDTH = 540;
-const PORTRAIT = 16 / 9;
 const FRAMES_DIR = join(MEDIA_ROOT, 'frames');
 const PUBLISH_DIR = join(MEDIA_ROOT, 'publishing');
 // Largest thumbnail the YouTube phone app accepts.
@@ -114,7 +114,7 @@ async function frames(p: Project, options: { scene?: string; at?: string; width?
   const timeline = compileTimeline(p);
   const width = Number(options.width ?? DEFAULT_WIDTH);
   if (!Number.isFinite(width) || width < 100 || width > 2160) { throw new UsageError('--width must be 100–2160'); }
-  const height = Math.round(width * PORTRAIT);
+  const height = previewHeight(p.size, width);
   const all = options.scene === 'all';
   const numbers = all ? p.scenes.map((_, i) => i + 1) : [Number(options.scene ?? 1)];
   if (numbers.some((n) => !Number.isInteger(n) || n < 1 || n > p.scenes.length)) {

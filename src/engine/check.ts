@@ -5,6 +5,7 @@ import { elementAnimations, sceneDuration } from './timeline.ts';
 import { sceneParts } from './components.ts';
 import { splitSentences } from './voice.ts';
 import { elementEnd } from './animation.ts';
+import { videoFormat, VideoFormat } from './format.ts';
 
 // Box around two boxes.
 function join(a: Bounds, b: Bounds): Bounds {
@@ -73,8 +74,8 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
 
   if (!scene.elements.length && !scene.inherit) { issues.push({ scene: n, message: 'has no shapes' }); }
 
-  // The hook: something on screen at once, and a first sentence said within 3 s.
-  if (n === 1 && scene.elements.length) {
+  // The hook: something on screen at once, and a first sentence said within 3 s (Shorts only).
+  if (n === 1 && scene.elements.length && videoFormat(project.size) === VideoFormat.Short) {
     const first = Math.min(...animations.map((a) => a.start));
     if (first > FIRST_VISUAL_MS) { issues.push({ scene: n, message: `first drawing appears at ${secs(first)}; show something in the first half second` }); }
     const hook = splitSentences(scene.narration ?? '')[0] ?? '';
@@ -119,9 +120,10 @@ function sceneIssues(project: Project, scene: Scene, n: number, library: Drawing
 
 const secs = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 
-// Whole-video Shorts length check.
+// Whole-video Shorts length check. Long landscape videos have no target length.
 function videoIssues(project: Project): Issue[] {
   const issues: Issue[] = [];
+  if (videoFormat(project.size) === VideoFormat.Long) { return issues; }
   const lengths = project.scenes.map(sceneDuration);
   const total = lengths.reduce((sum, ms) => sum + ms, 0);
   if (total < SHORT_MIN_MS || total > SHORT_MAX_MS) {

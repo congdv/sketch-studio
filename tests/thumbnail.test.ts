@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compileTimeline, FrameText } from '../src/engine/timeline.ts';
-import { thumbnailSvg, titleLayout, THUMB_SIZE } from '../src/engine/thumbnail.ts';
+import { thumbnailSvg, thumbSize, titleLayout, THUMB_SIZE } from '../src/engine/thumbnail.ts';
 import type { Project } from '../src/engine/types.ts';
 import { PALETTE } from '../src/engine/palette.ts';
 
@@ -83,4 +83,36 @@ test('focus crops the drawing to a region of the page', () => {
   // The 200 px wide region fills the drawing width.
   const scale = Number(svg.match(/scale\(([\d.]+)\) translate\(-100,-100\)/)![1]);
   assert.ok(Math.abs(200 * scale - (THUMB_SIZE[0] - 120)) < 1);
+});
+
+const landscape = { ...project, size: [1280, 720] } as Project;
+
+function svgSize(svg: string): [number, number] {
+  const m = svg.match(/width="(\d+)" height="(\d+)"/)!;
+  return [Number(m[1]), Number(m[2])];
+}
+
+test('a landscape video gets a 16:9 1280x720 thumbnail', () => {
+  const svg = thumbnailSvg(landscape, { scene: 0, at: 1000, title: 'Big Title' }, measure);
+  assert.deepEqual(svgSize(svg), [1280, 720]);
+  assert.deepEqual(thumbSize(landscape.size), [1280, 720]);
+  assert.deepEqual(thumbSize(project.size), THUMB_SIZE);
+});
+
+test('landscape thumbnail puts the title left of the drawing', () => {
+  const svg = thumbnailSvg(landscape, { scene: 0, at: 1000, title: 'Imagine the Arctic in 1500' }, measure);
+  const font = layoutFont(svg);
+  const texts = [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+"[^>]*>([^<]+)<\/text>/g)];
+  const titleRight = Math.max(...texts.map(([, x, t]) => Number(x) + measure(t, font)));
+  const [drawX, drawY] = svg.match(/<g transform="translate\((\d+),(\d+)\)" clip-path/)!.slice(1).map(Number);
+  assert.ok(titleRight < drawX, `title ends at ${titleRight}, drawing starts at ${drawX}`);
+  assert.ok(drawY >= 0 && drawX < 1280);
+});
+
+test('landscape drawing stays clear of the duration badge corner', () => {
+  const svg = thumbnailSvg(landscape, { scene: 0, at: 1000, title: 'T' }, measure);
+  const [, y] = svg.match(/<g transform="translate\((\d+),(\d+)\)" clip-path/)!.slice(1).map(Number);
+  // The drawing's own scale sits right after its clipped group.
+  const scale = Number(svg.match(/clip-path="url\(#thumb-focus\)"><g transform="scale\(([\d.]+)\)/)![1]);
+  assert.ok(y + 720 * scale <= 720 - 50);
 });

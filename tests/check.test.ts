@@ -107,3 +107,14 @@ test('engagement requests are optional regardless of timing', () => {
   const later = video(6, 10000, (i) => i === 3 ? { narration: 'Subscribe and comment below.' } : {});
   assert.equal(videoMessages(later), '');
 });
+
+test('long landscape videos skip the Shorts length and hook rules', () => {
+  const hook = 'Imagine waking up somewhere very cold and very dark tonight.';
+  const scene = { caption: '', duration: 20000, narration: hook, elements: [{ type: 'rect' as const, x: 100, y: 100, w: 50, h: 50, animation: anim(0, 1000) }] };
+  const long: Project = { id: 'p', name: 'P', size: [1280, 720], paper: 'plain', scenes: Array.from({ length: 20 }, () => ({ ...scene })) };
+  const text = projectIssues(long, []).map((i) => i.message).join(' | ');
+  assert.doesNotMatch(text, /aim for 50–90s/);
+  assert.doesNotMatch(text, /hook/);
+  const short: Project = { ...long, size: [744, 860] };
+  assert.match(projectIssues(short, []).map((i) => i.message).join(' | '), /aim for 50–90s/);
+});

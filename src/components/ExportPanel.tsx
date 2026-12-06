@@ -5,8 +5,7 @@ import { Button, Card } from './ui';
 import { Variant } from './variant';
 import { toSrt } from '../engine/subtitles';
 import { fileSlug } from '../engine/filename';
-
-const MAX_DURATION_MS=180000;
+import { exportSize, formatLimits, videoFormat, VideoFormat } from '../engine/format';
 
 export function ExportPanel({project,duration}:{project:Project;duration:number}){
   const [job,setJob]=useState<ExportJob|null>(null);const [error,setError]=useState('');const [starting,setStarting]=useState(false);
@@ -24,19 +23,21 @@ export function ExportPanel({project,duration}:{project:Project;duration:number}
     try{const value=await mediaRequest<ExportJob>('/exports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(project)});if(active.current){setJob(value);}}
     catch(e){if(active.current){setError((e as Error).message);}}finally{if(active.current){setStarting(false);}}
   }
-  const tooLong=duration>MAX_DURATION_MS;const rendering=job?.status==='rendering';const done=job?.status==='complete';
+  const format=videoFormat(project.size);const short=format===VideoFormat.Short;
+  const [frameW,frameH]=exportSize(project.size);const maxMinutes=formatLimits(format).maxDuration/60000;
+  const tooLong=duration>formatLimits(format).maxDuration;const rendering=job?.status==='rendering';const done=job?.status==='complete';
   const narrated=project.scenes.filter(s=>s.audio).length;
   return <>
     <h2 className="panelTitle">{rendering?'Making your Short…':done?'Your Short is ready':'Export a Short'}</h2>
     <Card><div className="facts">
-      <span>Size</span><span>1080 × 1920 · portrait</span>
+      <span>Size</span><span>{frameW} × {frameH} · {short?'portrait':'landscape'}</span>
       <span>Frames</span><span>30 per second · MP4</span>
-      <span>Length</span><span>{(duration/1000).toFixed(1)}s {tooLong?<span className="error">over 3 minutes</span>:<span className="ok">✓ under 3 minutes</span>}</span>
+      <span>Length</span><span>{(duration/1000).toFixed(1)}s {tooLong?<span className="error">over {maxMinutes} minutes</span>:<span className="ok">✓ under {maxMinutes} minutes</span>}</span>
       <span>Sound</span><span>{narrated} of {project.scenes.length} scenes narrated{project.music?' · music':''}{project.soundEffects?.enabled?' · motion effects':''}</span>
     </div></Card>
-    <p className="hint">Artwork is fitted on portrait paper without cropping. Includes narration, music, enabled motion sound effects and the animations from timeline preview.</p>
+    <p className="hint">Artwork is fitted on {short?'portrait':'landscape'} paper without cropping. Includes narration, music, enabled motion sound effects and the animations from timeline preview.</p>
     {!rendering&&!done&&<Button variant={Variant.Primary} className="wide" disabled={starting||tooLong} onClick={()=>void start()}>{starting?'Starting…':'Make my Short'}</Button>}
-    {tooLong&&<p className="error">Shorten this lesson to 3 minutes or less.</p>}
+    {tooLong&&<p className="error">Shorten this lesson to {maxMinutes} minutes or less.</p>}
     {rendering&&<Card>
       <div className="progress"><i style={{width:`${Math.round(job.progress*100)}%`}}/></div>
       <div className="bigPct">{Math.round(job.progress*100)}%</div>
