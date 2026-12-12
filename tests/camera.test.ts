@@ -51,11 +51,11 @@ test('adding views: whole page then a zoom, then copies of the last view later o
   assert.deepEqual(fitCameraKey({ at: 0, x: -50, y: 400, zoom: 2 }, SIZE), { at: 0, x: 100, y: 400, zoom: 2 });
 });
 
-test('a zooming scene is clipped to the page, so nothing spills into the letterbox', () => {
+test('a zooming scene is covered around the page, so nothing spills into the letterbox', () => {
   const p: Project = { id: 'c', name: 'C', size: SIZE, paper: 'plain', scenes: [
     { duration: 1000, caption: '', camera: [{ at: 0, x: 100, y: 200, zoom: 2 }], elements: [] },
     { duration: 1000, caption: '', elements: [] }] };
   const t = compileTimeline(p);
-  assert.ok(t.frame(500).includes('clip-path='), 'camera scene is clipped');
-  assert.ok(!t.frame(1500).includes('clip-path='), 'scenes without a camera draw as before');
+  assert.ok(t.frame(500).includes('fill-rule="evenodd"'), 'paper surrounds a camera scene');
+  assert.ok(!t.frame(1500).includes('fill-rule="evenodd"'), 'scenes without a camera draw as before');
 });

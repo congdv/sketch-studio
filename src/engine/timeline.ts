@@ -4,6 +4,7 @@ import type { Options } from 'roughjs/bin/core.js';
 import type { RoughGenerator } from 'roughjs/bin/generator.js';
 import type { ElementAnimation, FigureEl, Morph, MorphShape, Project, Scene, SceneElement, ShapeElement } from './types.ts';
 import { bounds } from './geometry.ts';
+import type { Bounds } from './geometry.ts';
 import { resolveColor } from './palette.ts';
 import { animationTiming } from './timing.ts';
 import { cueAt } from './subtitles.ts';
@@ -13,9 +14,13 @@ import { elementEnd, offsetElement } from './animation.ts';
 import { cameraAt, cameraTransform } from './camera.ts';
 import { canMorph, morphOutline } from './outline.ts';
 import { figureSkeleton } from './figure.ts';
+import { outOfView, shotCut, shotView, viewInside } from './view.ts';
+import type { View } from './view.ts';
 
 const PAPER = '#f8f5ea';
-const CAMERA_CLIP = 'camera-page';
+// Paper around a zoomed page on screen, where the window can be any shape, reaches this many pages out.
+const SURROUND_PAGES = 10;
+const CANVAS_FILTER = 'canvas-only';
 export const DEFAULT_ANIMATION: ElementAnimation = { entrance:'draw',start:0,duration:1000,motion:'none',amount:3,period:2400 };
 const clamp = (n: number) => Math.max(0,Math.min(1,n));
 const xml = (value: string | number) => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
@@ -75,12 +80,26 @@ function moveTransform(a: ElementAnimation, time: number): string {
   return `translate(${m.by[0]*k} ${m.by[1]*k}) `;
 }
 
+const isSeeThrough = (opacity: number) => opacity>0&&opacity<1;
+
+// Unseen box that stretches a see-through layer to its shape's bounds. Thin text or a
+// slim figure can end well short of them, too far out for resvg (see view.ts).
+function layerBox(e: SceneElement): string {
+  const b=bounds(e);
+  return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill-opacity="0"/>`;
+}
+
+// Paper everywhere in `outer` but on the page.
+function paperAround([w,h]: [number, number], outer: Bounds): string {
+  return `<path fill="${PAPER}" fill-rule="evenodd" d="M 0 0 H ${w} V ${h} H 0 Z M ${outer.x} ${outer.y} H ${outer.x+outer.w} V ${outer.y+outer.h} H ${outer.x} Z"/>`;
+}
+
 type Painter = (progress: number, time: number, erasing?: boolean) => string;
 
 function shapePainter(e: ShapeElement, seed: number): Painter {
   if(e.type==='text') {
     const text=`<text x="${e.x}" y="${e.y}" font-size="${e.size??32}" font-weight="${e.weight??400}" fill="${xml(resolveColor(e.color,'#222'))}">${xml(e.text)}</text>`;
-    return p=>`<g opacity="${p}">${text}</g>`;
+    return p=>`<g opacity="${p}">${text}${isSeeThrough(p)?layerBox(e):''}</g>`;
   }
   const g=(rough as unknown as {generator:()=>RoughGenerator}).generator();
   const opts: Options={seed,stroke:resolveColor(e.stroke,'#222'),fill:resolveColor(e.fill),...fillOptions(e),strokeWidth:e.width??3,roughness:e.rough??1.2};
@@ -103,7 +122,7 @@ function shapePainter(e: ShapeElement, seed: number): Painter {
 function tracedPaths(g: RoughGenerator, drawings: ReturnType<RoughGenerator['line']>[]): Painter {
   const paths=drawings.flatMap(d=>g.toPaths(d)).map(p=>({...p,length:Math.max(1,new svgPathProperties(p.d).getTotalLength())}));
   return progress=>paths.map(p=>`<path d="${p.d}" stroke="${xml(p.stroke)}" stroke-width="${p.strokeWidth}" fill="${xml(p.fill??'none')}" ${p.fill&&p.fill!=='none'
-    ?`opacity="${clamp((progress-0.4)/0.6)}"`
+    ?`fill-opacity="${clamp((progress-0.4)/0.6)}"`
     :`stroke-dasharray="${p.length}" stroke-dashoffset="${p.length*(1-progress)}"`}/>`).join('');
 }
 
@@ -137,8 +156,17 @@ function figurePainter(f: FigureEl, seed: number): Painter {
 
 const easeInOut=(u: number)=>u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
 
-function elementPainter(e: SceneElement, seed: number, animation: ElementAnimation, sceneMs = Infinity): (time:number)=>string {
-  let paint:Painter;
+// Whether a drawing, or the shape it morphs into, can't reach the view. Groups leave it to their parts.
+function isHidden(e: SceneElement, view: View | undefined, morph?: Morph): boolean {
+  if(!view||e.type==='group'){return false;}
+  return outOfView(view,bounds(e))&&(!morph||outOfView(view,bounds(morph.to as ShapeElement)));
+}
+
+// Without a view (the page on screen, any window shape) everything is drawn.
+type ElementPainter = (time: number, view?: View) => string;
+
+function elementPainter(e: SceneElement, seed: number, animation: ElementAnimation, sceneMs = Infinity): ElementPainter {
+  let paint:(progress:number,time:number,erasing:boolean,view?:View)=>string;
   if(e.type==='group') {
     const children=e.elements.map((child,i)=>({child,paint:shapePainter(child,seed+i+1),animated:child.animation?elementPainter(child,seed+i+1,child.animation):null}));
     // Parts with their own timing keep it (e.g. lined up with CC lines), squeezed only
@@ -147,11 +175,18 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
     const room=Math.max(1,sceneMs-animation.start);
     const squeeze=span>room?span/room:1;
     // While erasing, every part un-draws (last part first), even parts with their own timing.
-    paint=(p,time,erasing)=>`<g transform="translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})">${children.map(({paint,animated},i)=>animated&&!erasing?animated((time-animation.start)*squeeze):paint(erasing||animation.entrance==='draw'?clamp(p*children.length-i):1,0)).join('')}</g>`;
+    const place=`translate(${e.x} ${e.y}) rotate(${e.rotation}) scale(${e.scale})`;
+    paint=(p,time,erasing,view)=>{
+      const inside=view&&viewInside(view,place);
+      return `<g transform="${place}">${children.map(({child,paint,animated},i)=>{
+        if(animated&&!erasing){return animated((time-animation.start)*squeeze,inside);}
+        return isHidden(child,inside)?'':paint(erasing||animation.entrance==='draw'?clamp(p*children.length-i):1,0);
+      }).join('')}</g>`;
+    };
   } else if(e.type==='figure') {paint=figurePainter(e,seed);}
   else {paint=animation.morph&&canMorph(e)?morphPainter(e,animation.morph,seed):shapePainter(e,seed);}
   const b=bounds(e);const cx=b.x+b.w/2;const cy=b.y+b.h/2;
-  return time=>{
+  return (time,view)=>{
     const {progress:p,leave,rotation,scale}=motionAt(animation,time);
     let transform=`${moveTransform(animation,time)}translate(${cx} ${cy}) rotate(${rotation}) scale(${scale}) translate(${-cx} ${-cy})`;
     if(animation.entrance==='grow'){transform+=` translate(${cx} ${b.y+b.h}) scale(${Math.max(0.001,p)}) translate(${-cx} ${-b.y-b.h})`;}
@@ -162,10 +197,16 @@ function elementPainter(e: SceneElement, seed: number, animation: ElementAnimati
     if(animation.exit==='slide'){transform+=` translate(0 ${leave*60})`;}
     const shown=animation.entrance==='fade'||animation.entrance==='slide'?p:p===0?0:1;
     const opacity=animation.exit==='fade'||animation.exit==='slide'?shown*(1-leave):animation.exit==='shrink'&&leave>=1?0:shown;
+    const inside=view&&viewInside(view,transform);
+    if(opacity===0||isHidden(e,inside,animation.morph)){return `<g opacity="${opacity}"></g>`;}
     // Erase runs the drawing backwards: lines un-trace, fills and text fade.
     const erasing=animation.exit==='erase'&&leave>0;
     const draw=erasing?1-leave:animation.entrance==='draw'?p:1;
-    return `<g opacity="${opacity}" transform="${transform}">${paint(draw,time,erasing)}</g>`;
+    const drawing=paint(draw,time,erasing,inside);
+    if(!view||!isSeeThrough(opacity)){return `<g opacity="${opacity}" transform="${transform}">${drawing}</g>`;}
+    // A fading group is cut to the canvas, so its own fading parts stay within resvg's reach.
+    if(e.type==='group'){return `<g opacity="${opacity}" filter="url(#${CANVAS_FILTER})"><g transform="${transform}">${drawing}</g></g>`;}
+    return `<g opacity="${opacity}" transform="${transform}">${drawing}${layerBox(e)}</g>`;
   };
 }
 
@@ -305,7 +346,7 @@ export function compileTimeline(project: Project) {
     const entry=scenes.find(s=>time<s.offset+s.duration)??scenes[scenes.length-1];
     return {...entry,time:Math.max(0,Math.min(entry.duration,time-entry.offset))};
   };
-  const frame=(time:number,width=project.size[0],height=project.size[1],text:FrameText=FrameText.Caption)=>{
+  const frame=(time:number,width?:number,height?:number,text:FrameText=FrameText.Caption)=>{
     const current=locate(time);const chain=[current];
     for(let i=current.index-1;i>=0&&chain[0].scene.inherit;i--){chain.unshift({...scenes[i],time:scenes[i].duration});}
     let grid='';
@@ -314,11 +355,22 @@ export function compileTimeline(project: Project) {
       for(let y=0;y<=project.size[1];y+=40){grid+=`<path d="M 0 ${y} H ${project.size[0]}"/>`;}
     }
     // The camera moves paper and drawings; the caption stays put.
-    // Zoomed drawings are clipped to the page so they don't spill into the letterbox.
-    const view=cameraTransform(cameraAt(current.scene.camera,current.time,project.size),project.size);
-    const clip=current.scene.camera?.length?`<clipPath id="${CAMERA_CLIP}"><rect width="${project.size[0]}" height="${project.size[1]}"/></clipPath>`:'';
-    const body=`<rect width="100%" height="100%" fill="${PAPER}"/>${clip}<g${clip?` clip-path="url(#${CAMERA_CLIP})"`:''}><g transform="${view}"><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time)).join('')).join('')}</g></g>${text===FrameText.None?'':usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${project.size.join(' ')}" preserveAspectRatio="xMidYMid meet"><g font-family="Gaegu, cursive" fill="#222">${body}</g></svg>`;
+    // Paper covers what a zoom pushes past the page, so it doesn't spill into the letterbox.
+    // Not a clip-path: resvg aborts on shapes fading inside a clipped layer wider than the canvas.
+    // The filter changes no pixels; it only cuts a layer to the canvas.
+    const [w,h]=project.size;
+    const shot=cameraAt(current.scene.camera,current.time,project.size);
+    const camera=cameraTransform(shot,project.size);
+    const view=width&&height?shotView(shot,project.size,width,height):undefined;
+    const cut=width&&height?shotCut(shot,project.size,width,height):undefined;
+    // Only as big as the canvas: in a thumbnail a wider cover would stretch the layers around it.
+    const outer=width&&height?shotCut(cameraAt(undefined,0,project.size),project.size,width,height)
+      :{x:-w*SURROUND_PAGES,y:-h*SURROUND_PAGES,w:w*(SURROUND_PAGES*2+1),h:h*(SURROUND_PAGES*2+1)};
+    const surround=current.scene.camera?.length?paperAround(project.size,outer):'';
+    const filter=cut?`<filter id="${CANVAS_FILTER}" filterUnits="userSpaceOnUse" x="${cut.x}" y="${cut.y}" width="${cut.w}" height="${cut.h}" color-interpolation-filters="sRGB"><feOffset/></filter>`:'';
+    const cutZoom=filter&&current.scene.camera?.length?` filter="url(#${CANVAS_FILTER})"`:'';
+    const body=`<rect width="100%" height="100%" fill="${PAPER}"/>${filter}<g transform="${camera}"${cutZoom}><g stroke="#ebe6d4" stroke-width="1">${grid}</g>${chain.map(s=>s.painters.map(p=>p(s.time,view)).join('')).join('')}</g>${surround}${text===FrameText.None?'':usesCc(current.scene,project)?subtitle(current.scene,current.time,project):caption(current.scene,project)}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width??w}" height="${height??h}" viewBox="0 0 ${project.size.join(' ')}" preserveAspectRatio="xMidYMid meet"><g font-family="Gaegu, cursive" fill="#222">${body}</g></svg>`;
   };
   return {duration:start,scenes,locate,frame};
 }
