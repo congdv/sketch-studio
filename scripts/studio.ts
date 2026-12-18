@@ -20,6 +20,7 @@ import { fileSlug } from '../src/engine/filename.ts';
 import type { DrawingComponent, Project } from '../src/engine/types.ts';
 import { runVoice } from './voice.ts';
 import { previewHeight } from '../src/engine/format.ts';
+import { Confirm, runLogin, runUpload, UploadMode } from './youtube.ts';
 
 const HELP = `Sketch Studio CLI
 
@@ -41,6 +42,12 @@ const HELP = `Sketch Studio CLI
   npm run studio -- srt <project> [--out <file>]   captions file for YouTube (default .../publishing/<project>/captions.srt)
   npm run studio -- voice <project> [--scene <n>]  narrate with your cloned voice (Studio must be running)
       --url <url>       Studio address (default http://localhost:5173)
+  npm run studio -- youtube-login                  sign in to YouTube once (see docs/youtube-upload.md)
+  npm run studio -- upload <project> [options]     schedule the publish-video kit as a private Short
+      --at <time>       when it goes public: "2026-12-05 09:00" (your time zone) or ISO with offset
+      --lang <code>     video and captions language (default en)
+      --dry-run         check the kit and print what would be sent; uploads nothing
+      --yes             don't ask before uploading
 
 <project> is a project id or part of its name.`;
 
@@ -176,9 +183,19 @@ async function srt(p: Project, options: { out?: string }) {
   console.log(file);
 }
 
+async function upload(p: Project, options: { at?: string; lang?: string; 'dry-run'?: boolean; yes?: boolean }) {
+  const folder = join(PUBLISH_DIR, fileSlug(p.name));
+  return runUpload(p, folder, {
+    at: options.at, lang: options.lang,
+    mode: options['dry-run'] ? UploadMode.DryRun : UploadMode.Upload,
+    confirm: options.yes ? Confirm.Skip : Confirm.Ask,
+  });
+}
+
 async function main(argv: string[]): Promise<number> {
   const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: {
     scene: { type: 'string' }, at: { type: 'string' }, title: { type: 'string' }, focus: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
+    lang: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' },
   } });
   const [command, query] = positionals;
   if (!command || command === 'help') { console.log(HELP); return 0; }
@@ -193,6 +210,8 @@ async function main(argv: string[]): Promise<number> {
     case 'thumbnail': await thumbnail(findProject(projects, query), values); return 0;
     case 'srt': await srt(findProject(projects, query), values); return 0;
     case 'voice': return runVoice(findProject(projects, query).id, values);
+    case 'youtube-login': return runLogin();
+    case 'upload': return upload(findProject(projects, query), values);
     default: throw new UsageError(`Unknown command "${command}"\n\n${HELP}`);
   }
 }
