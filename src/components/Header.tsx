@@ -20,6 +20,7 @@ interface Props {
   onReplay: () => void;
   onPlayScene: () => void;
   onPlayAll: () => void;
+  onPlayToEnd: () => void;
   onRecord: () => void;
   onPause: () => void;
   onBackToEdit: () => void;
@@ -54,6 +55,7 @@ export function Header(p: Props) {
         <button type="button" className="roundBtn" title="Next scene (→)" onClick={p.onNext}>▶▶</button>
       </div>
       <Button variant={Variant.Primary} onClick={p.onPlayAll}>▶ Play all</Button>
+      <Button onClick={p.onPlayToEnd} title="Play from this scene to the end of the video">▶ To the end</Button>
       <Button onClick={p.onRecord}><span className="recDot" />Record mode</Button>
     </>}
 

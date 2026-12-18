@@ -14,6 +14,7 @@ import { moveElement, restyle } from './engine/geometry';
 import { FIGURE_TEMPLATE, TEMPLATES } from "./engine/templates";
 import { type Stage } from "./engine/stage";
 import { usePlayback } from './components/usePlayback';
+import { playStart } from './engine/playFrom';
 import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
@@ -70,7 +71,6 @@ const PASTE_NUDGE = 20;
 const SHIFT_SMALL_MS = 1000;
 const SHIFT_BIG_MS = 5000;
 const PLAY_LEAD_IN_MS = 300;
-const END_SLACK_MS = 50;
 const MAX_CANVAS = 4000;
 
 export default function App({ studio }: { studio: Studio }) {
@@ -346,9 +346,13 @@ export default function App({ studio }: { studio: Studio }) {
   // Play the current scene only, from the playhead when it sits inside it.
   function playScene(from?: number) {
     const entry = playback.timeline.scenes[sceneIndex];
-    const end = entry.offset + entry.duration;
-    const here = playback.time >= entry.offset && playback.time < end - END_SLACK_MS ? playback.time : entry.offset;
-    playback.play(from ?? here, end);
+    playback.play(from ?? playStart(entry, playback.time), entry.offset + entry.duration);
+  }
+
+  // Play from the current scene (or the playhead inside it) to the end of the video.
+  function playToEnd() {
+    setSelected(null);
+    playback.play(playStart(playback.timeline.scenes[sceneIndex], playback.time));
   }
 
   // Component editor: play the whole component on its canvas, or stop.
@@ -725,7 +729,7 @@ export default function App({ studio }: { studio: Studio }) {
         editingCopy={!!editCopy}
         onComponentName={(name) => { if (draft) { setDraft({ ...draft, name }); } }}
         onPrev={() => goScene(sceneIndex - 1)} onNext={() => goScene(sceneIndex + 1)}
-        onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onRecord={startRecord}
+        onReplay={replay} onPlayScene={() => playScene()} onPlayAll={playAll} onPlayToEnd={playToEnd} onRecord={startRecord}
         onPause={() => playback.stop()} onBackToEdit={backToEdit}
         onDiscard={closeComponent} onSave={saveComponent}
         canUndo={!busy && history.past.length > 0} canRedo={!busy && history.future.length > 0}
