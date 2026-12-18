@@ -176,6 +176,15 @@ export function Timeline({ scenes, sceneIndex, time, playing, audioFocus, select
         </div>
       </div>}
 
+      {(entry.scene.sounds ?? []).filter(clip => clip.start < dur).map((clip, i) => <div className="tlGrid tlLane" key={`sound:${clip.id}:${i}`}>
+        <button type="button" className="tlLabel" onClick={onAudio}><span className="num">♪</span><span className="name">{clip.name}</span></button>
+        <div className="tlTrack" onPointerDown={scrubDown}>
+          <button type="button" className="tlBar audio" title={`${clip.name} · ${secs(clip.start)}s`}
+            style={{ left: pct(clip.start, dur), width: pct(Math.min(clip.duration, dur - clip.start), dur) }}
+            onPointerDown={e => { e.stopPropagation(); onAudio(); }}>{clip.name}</button>
+        </div>
+      </div>)}
+
       {cues.length > 0 && <div className="tlGrid tlLane">
         <button type="button" className="tlLabel" onClick={onAudio}><span className="num">CC</span><span className="name">Captions · {cues.length} lines</span></button>
         <div className="tlTrack" onPointerDown={scrubDown}>

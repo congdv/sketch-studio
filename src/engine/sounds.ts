@@ -3,7 +3,8 @@ import { elementAnimations, sceneDuration } from './timeline.ts';
 
 export type { SoundKind, SoundChoice } from './types.ts';
 export { SOUND_KINDS } from './soundSettings.ts';
-export interface SoundEvent { kind: SoundKind; start: number; duration: number; volume: number }
+export type SoundEvent = { start: number; duration: number; volume: number } &
+  ({ kind: SoundKind; audioId?: never } | { kind: 'custom'; audioId: string });
 export const DEFAULT_EFFECT_VOLUME = 0.2;
 export const SOUND_LIBRARY = {
   pencil: { label: 'Pencil scratch', url: '/sounds/pencil.wav', duration: 700 },
@@ -20,7 +21,7 @@ function entranceSound(a: ElementAnimation): SoundKind | undefined {
   return undefined;
 }
 
-export interface ShapeSoundEvent extends SoundEvent { elementIndex: number }
+export type ShapeSoundEvent = SoundEvent & { kind: SoundKind; elementIndex: number };
 
 // Keep owners for timeline markers; playback combines identical simultaneous sounds.
 export function sceneSoundEvents(scene: Scene, settings?: SoundEffects): ShapeSoundEvent[] {
@@ -53,7 +54,6 @@ export function sceneSoundEvents(scene: Scene, settings?: SoundEffects): ShapeSo
 
 // One schedule for playback and export, using only this scene's new elements.
 export function soundEvents(project: Project): SoundEvent[] {
-  if (!project.soundEffects?.enabled) { return []; }
   const events = new Map<string, SoundEvent>();
   let offset = 0;
   for (const scene of project.scenes) {
@@ -62,6 +62,12 @@ export function soundEvents(project: Project): SoundEvent[] {
       const key = `${start}:${event.kind}`;
       const previous = events.get(key);
       events.set(key, { kind: event.kind, start, duration: Math.max(event.duration, previous?.duration ?? 0), volume: Math.max(event.volume, previous?.volume ?? 0) });
+    }
+    for (const clip of scene.sounds ?? []) {
+      const duration = Math.min(clip.duration, sceneDuration(scene) - clip.start);
+      if (duration > 0 && clip.volume > 0) {
+        events.set(`custom:${offset}:${clip.id}:${clip.start}`, { kind: 'custom', audioId: clip.id, start: offset + clip.start, duration, volume: clip.volume });
+      }
     }
     offset += sceneDuration(scene);
   }

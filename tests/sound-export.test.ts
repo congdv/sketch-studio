@@ -73,3 +73,26 @@ test('effects mix with narration and looping music without dropping any layer', 
     await Promise.all(['wav', 'json'].map(ext => rm(join(AUDIO_DIR, `${audio.id}.${ext}`), { force: true })));
   }
 });
+
+test('custom sound mixes with narration and music independently of motion sounds', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-custom-mix-'));
+  const output = join(dir, 'mixed.mp4');
+  // Two known original samples allow a real level check without a voice worker.
+  const { readFile } = await import('node:fs/promises');
+  const sample = await readFile(new URL('../public/sounds/pencil.wav', import.meta.url));
+  const audio = await saveAudio(sample, 'Custom sound test', 'upload');
+  try {
+    const p = fixture(); p.soundEffects = {enabled:false,volume:0};
+    p.scenes[0].audio = {...audio,volume:.05};
+    p.music = {...audio,volume:.02,loop:true,fadeIn:0,fadeOut:0};
+    p.scenes[1].sounds = [{...audio,start:800,volume:.8}];
+    await encodeProject(exportProject(p), output, AbortSignal.timeout(15000), () => {}, {width:64,height:64,fps:2});
+    const background = await level(output,1.5);
+    assert.ok(await level(output,.1)>-70,'Narration remains audible');
+    assert.ok(await level(output,1.85)>background+10,'Custom clip is audible at the scene offset');
+    assert.ok(await level(output,2.05)<background+5,'Custom tail stops at the scene boundary');
+  } finally {
+    await rm(dir,{recursive:true,force:true});
+    await Promise.all(['wav','json'].map(ext=>rm(join(AUDIO_DIR,`${audio.id}.${ext}`),{force:true})));
+  }
+});

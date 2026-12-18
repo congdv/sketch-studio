@@ -41,7 +41,20 @@ export async function encodeProject(project:Project,path:string,signal:AbortSign
     args.push('-i',asset.path);
     clips.push({offset:0,volume:music.volume,music,end:music.loop?timeline.duration:Math.min(timeline.duration,asset.audio.duration)});
   }
-  const effects=effectMix(soundEvents(project),clips.length+1);
+  const events = soundEvents(project);
+  const assets = new Map<string, string>();
+  for (const event of events) {
+    if (event.kind !== 'custom') { continue; }
+    if (!assets.has(event.audioId)) {
+      const asset = await readAudio(event.audioId);
+      assets.set(event.audioId, asset.path);
+      // Stored media duration wins over editable project metadata.
+      for (const cue of events) {
+        if (cue.kind === 'custom' && cue.audioId === event.audioId) { cue.duration = Math.min(cue.duration, asset.audio.duration); }
+      }
+    }
+  }
+  const effects=effectMix(events,clips.length+1,assets);
   args.push(...effects.inputs);
   if(clips.length||effects.labels.length){
     const filters=clips.map((c,i)=>{

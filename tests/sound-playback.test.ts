@@ -68,3 +68,12 @@ test('a playback error clears partially scheduled sources', async () => {
   await assert.rejects(player.play(events, 0), /Audio device lost/);
   assert.equal(backend.windows[0].stopped, true);
 });
+
+test('custom audio uses the same seek offsets and cancellation as built-in effects', async () => {
+  const backend = audio();
+  const player = createSoundPlayer(backend.adapter);
+  await player.play([{kind:'custom',audioId:'11111111-1111-4111-8111-111111111111',start:500,duration:800,volume:.25}],700);
+  assert.deepEqual(backend.windows.map(w=>[w.start,w.offset,w.duration,w.volume]),[[10,.2,.6,.25]]);
+  player.stop();
+  assert.equal(backend.windows[0].stopped,true);
+});

@@ -1,19 +1,24 @@
 import { fileURLToPath } from 'node:url';
-import { SOUND_LIBRARY, type SoundEvent, type SoundKind } from '../../src/engine/sounds.ts';
+import { SOUND_LIBRARY, type SoundEvent } from '../../src/engine/sounds.ts';
 
 // Reuse each WAV input through asplit instead of opening it once per event.
-export function effectMix(events: SoundEvent[], firstInput: number) {
-  const kinds = [...new Set(events.map(e => e.kind))];
+export function effectMix(events: SoundEvent[], firstInput: number, assets: Map<string, string> = new Map()) {
+  const key = (e: SoundEvent) => e.kind === 'custom' ? e.audioId : e.kind;
+  const kinds = [...new Set(events.map(key))];
   const inputs: string[] = [];
   const filters: string[] = [];
   const labels: string[] = [];
-  const indexes = new Map<SoundKind, number[]>();
+  const indexes = new Map<string, number[]>();
   events.forEach((e, i) => {
-    const group = indexes.get(e.kind) ?? [];
-    group.push(i); indexes.set(e.kind, group);
+    const group = indexes.get(key(e)) ?? [];
+    group.push(i); indexes.set(key(e), group);
   });
   kinds.forEach((kind, input) => {
-    inputs.push('-i', fileURLToPath(new URL(`../../public${SOUND_LIBRARY[kind].url}`, import.meta.url)));
+    const event = events.find(e => key(e) === kind)!;
+    const path = event.kind === 'custom' ? assets.get(event.audioId)
+      : fileURLToPath(new URL(`../../public${SOUND_LIBRARY[event.kind].url}`, import.meta.url));
+    if (!path) { throw new Error('Missing custom sound asset'); }
+    inputs.push('-i', path);
     const group = indexes.get(kind)!;
     filters.push(`[${firstInput + input}:a]asplit=${group.length}${group.map(i => `[fxsrc${i}]`).join('')}`);
   });

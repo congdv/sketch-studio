@@ -19,6 +19,7 @@ import { NarrationPanel } from './components/NarrationPanel';
 import { ExportPanel } from './components/ExportPanel';
 import { BackgroundMusicPanel } from './components/BackgroundMusicPanel';
 import { SoundEffectsPanel } from './components/SoundEffectsPanel';
+import { SceneSoundsPanel } from './components/SceneSoundsPanel';
 import { componentDraft, draftDrawing } from './engine/componentDraft';
 import { SubtitlesPanel } from './components/SubtitlesPanel';
 import type { ElementType, Project, Scene, SceneElement, ShapeElement } from "./engine/types";
@@ -102,7 +103,7 @@ export default function App({ studio }: { studio: Studio }) {
   const returnTool = useRef<Tool>(Tool.Select);
   const stage = useRef<Stage | null>(null);
   const soundInput = useRef<HTMLSelectElement | null>(null);
-  const [mediaOwner,setMediaOwner]=useState<'narration'|'music'|null>(null);
+  const [mediaOwner,setMediaOwner]=useState<'narration'|'music'|'sounds'|null>(null);
   const mediaBusy=mediaOwner!==null;
   const busy = generationBusy || mediaBusy;
 
@@ -866,11 +867,16 @@ export default function App({ studio }: { studio: Studio }) {
           <div><h2 className="panelTitle">Sound</h2><div className="panelSub">Scene {sceneIndex + 1} · {sceneTitle}</div></div>
           <fieldset className="panelBody" disabled={busy}><SoundEffectsPanel value={project.soundEffects}
             onChange={soundEffects => updateProject({ ...project, soundEffects })} /></fieldset>
-          <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='music'}><NarrationPanel key={`${project.id}:${sceneIndex}`} scene={scene}
+          <fieldset className="panelBody" disabled={generationBusy || (mediaOwner !== null && mediaOwner !== 'narration')}><NarrationPanel key={`${project.id}:${sceneIndex}`} scene={scene}
             onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'narration':owner==='narration'?null:owner);}}
             onChange={updateScene}/></fieldset>
+          <fieldset className="panelBody" disabled={generationBusy || (mediaOwner !== null && mediaOwner !== 'sounds')}>
+            <SceneSoundsPanel key={`${project.id}:${sceneIndex}`} sounds={scene.sounds} sceneMs={sceneDuration(scene)}
+              onBusy={working => { if (working) { playback.stop(); } setMediaOwner(owner => working ? 'sounds' : owner === 'sounds' ? null : owner); }}
+              onChange={sounds => updateScene({ ...scene, sounds })} />
+          </fieldset>
           <SubtitlesPanel scene={scene} cc={project.cc !== false} onScene={updateScene} onCc={(cc) => updateProject({ ...project, cc })} />
-          <fieldset className="panelBody" disabled={generationBusy||mediaOwner==='narration'}><BackgroundMusicPanel key={project.id} music={project.music}
+          <fieldset className="panelBody" disabled={generationBusy || (mediaOwner !== null && mediaOwner !== 'music')}><BackgroundMusicPanel key={project.id} music={project.music}
             onBusy={working=>{if(working){playback.stop();}setMediaOwner(owner=>working?'music':owner==='music'?null:owner);}}
             onChange={music=>updateProject({...project,music})}/></fieldset>
         </div>}

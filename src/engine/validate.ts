@@ -1,5 +1,5 @@
 import type { Project } from "./types";
-import { parseShapeSound, parseSoundEffects } from './soundSettings.ts';
+import { parseSceneSounds, parseShapeSound, parseSoundEffects } from './soundSettings.ts';
 
 // Throws a readable Error when user-edited JSON is not a usable project.
 export function parseProject(text: string): Project {
@@ -15,6 +15,7 @@ export function parseProject(text: string): Project {
   parseShapeSound(p.componentSound);
 
   p.scenes.forEach((s, i) => {
+    parseSceneSounds(s.sounds);
     if (!Array.isArray(s.elements)) {
       throw new Error(`Scene ${i + 1}: elements must be an array`);
     }

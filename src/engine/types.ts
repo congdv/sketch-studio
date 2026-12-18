@@ -41,6 +41,10 @@ export interface SceneAudio {
   volume: number;
 }
 
+export interface SceneSound extends SceneAudio {
+  start: number;
+}
+
 export interface BackgroundMusic extends SceneAudio {
   loop: boolean;
   fadeIn: number;
@@ -158,6 +162,7 @@ export interface VoiceLibrary { profiles: VoiceProfile[] }
 export interface Cue { start: number; end: number; text: string }
 
 export interface Scene {
+  sounds?: SceneSound[];
   caption: string;
   title?: string;
   narration?: string;

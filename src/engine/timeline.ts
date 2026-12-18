@@ -302,10 +302,10 @@ const FIT_STEP_MS=100;
 const MIN_SCENE_MS=1000;
 
 // Scene length that ends a short pause after the last shape (entrance, emphasis or exit),
-// CC line or voice clip finishes.
+// CC line, custom sound or voice clip finishes.
 export function fitScene(s: Scene): Scene {
   const shapes=elementAnimations(s).map((a,i)=>elementEnd(s.elements[i],a));
-  const end=Math.max(0,...shapes,...(s.subtitles??[]).map(c=>c.end),s.audio?.duration??0);
+  const end=Math.max(0,...shapes,...(s.subtitles??[]).map(c=>c.end),...(s.sounds??[]).map(c=>c.start+c.duration),s.audio?.duration??0);
   return {...s,duration:Math.max(MIN_SCENE_MS,Math.ceil((end+FIT_PAUSE_MS)/FIT_STEP_MS)*FIT_STEP_MS)};
 }
 

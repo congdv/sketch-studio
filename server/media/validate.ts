@@ -5,7 +5,7 @@ import { parseCues } from '../../src/engine/subtitles.ts';
 import { parseCaptionStyle } from '../../src/engine/caption.ts';
 import { parseCamera } from '../../src/engine/camera.ts';
 import { parseFigure } from '../../src/engine/figure.ts';
-import { parseSoundEffects } from '../../src/engine/soundSettings.ts';
+import { parseSceneSounds, parseSoundEffects } from '../../src/engine/soundSettings.ts';
 import type { Project, SceneElement } from '../../src/engine/types.ts';
 import { UUID } from './process.ts';
 import { formatLimits, videoFormat, VideoFormat } from '../../src/engine/format.ts';
@@ -40,6 +40,7 @@ export function exportProject(value:unknown):Project{
       if(![e.x,e.y,e.scale,e.rotation].every(Number.isFinite)||e.scale<0.05||e.scale>20||Math.abs(e.x)>10000||Math.abs(e.y)>10000||Math.abs(e.rotation)>10000){throw new Error('Invalid component transform');}
       return {...parseComponent(e),type:'group',componentId:String(e.componentId),x:e.x,y:e.y,scale:e.scale,rotation:e.rotation,animation:parseAnimation(e.animation)};
     });
+    parseSceneSounds(s.sounds);
     const camera=parseCamera(s.camera);
     return {...s,elements,...(s.subtitles===undefined?{}:{subtitles:parseCues(s.subtitles)}),...(camera?{camera}:{})};
   });

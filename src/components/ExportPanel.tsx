@@ -35,7 +35,7 @@ export function ExportPanel({project,duration}:{project:Project;duration:number}
       <span>Length</span><span>{(duration/1000).toFixed(1)}s {tooLong?<span className="error">over {maxMinutes} minutes</span>:<span className="ok">✓ under {maxMinutes} minutes</span>}</span>
       <span>Sound</span><span>{narrated} of {project.scenes.length} scenes narrated{project.music?' · music':''}{project.soundEffects?.enabled?' · motion effects':''}</span>
     </div></Card>
-    <p className="hint">Artwork is fitted on {short?'portrait':'landscape'} paper without cropping. Includes narration, music, enabled motion sound effects and the animations from timeline preview.</p>
+    <p className="hint">Artwork is fitted on {short?'portrait':'landscape'} paper without cropping. Includes narration, music, custom scene sounds, enabled motion sound effects and the animations from timeline preview.</p>
     {!rendering&&!done&&<Button variant={Variant.Primary} className="wide" disabled={starting||tooLong} onClick={()=>void start()}>{starting?'Starting…':'Make my Short'}</Button>}
     {tooLong&&<p className="error">Shorten this lesson to {maxMinutes} minutes or less.</p>}
     {rendering&&<Card>
