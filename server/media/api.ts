@@ -8,6 +8,9 @@ import { cloneLine,cloneStatus,stopClone } from '../voice/f5.ts';
 import { cancelExport,EXPORT_DIR,getExport,startExport,latestExport } from './export.ts';
 import { fileSlug } from '../../src/engine/filename.ts';
 
+// Projects are saved up to 20 MB (storage API), so export must take as much.
+const MAX_PROJECT_BYTES=20_000_000;
+
 async function body(req:IncomingMessage,max=2_000_000):Promise<Buffer>{
   const chunks:Buffer[]=[];let size=0;
   for await(const chunk of req){size+=chunk.length;if(size>max){throw new Error('Upload is too large');}chunks.push(Buffer.from(chunk));}
@@ -81,7 +84,7 @@ export function mediaApi():Plugin{
       }
       if(req.method==='POST'&&path==='/api/media/exports'){
         if(!req.headers['content-type']?.startsWith('application/json')){throw new Error('JSON required');}
-        json(202,await startExport(JSON.parse((await body(req)).toString())));return;
+        json(202,await startExport(JSON.parse((await body(req,MAX_PROJECT_BYTES)).toString())));return;
       }
       if(req.method==='GET'&&path==='/api/media/exports'){
         const id=new URL(req.url,`http://${host}`).searchParams.get('projectId')??'';
