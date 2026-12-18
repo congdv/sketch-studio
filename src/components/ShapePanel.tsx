@@ -5,6 +5,7 @@ import type { Cue, ElementAnimation, SceneElement } from '../engine/types';
 import type { OrderMark } from '../engine/timeline';
 import { HighlightKind } from '../engine/highlight';
 import { MotionCard } from './MotionCard';
+import { Pen, PENS } from '../engine/ink';
 import { FillPattern } from './FillPattern';
 import { FigureCard } from './FigureCard';
 import { DEFAULT_WEIGHT, TEXT_WEIGHTS, shapeGlyph, shapeKind, shapeName } from './shapeLabel';
@@ -102,6 +103,8 @@ export function ShapePanel({ element, mark, animation, onChange, onDelete, onDup
         <Swatches label="Text colour" value={element.color ?? 'ink'} onChange={(color) => onChange({ ...element, color })} />
       </>}
       {element.type !== 'text' && element.type !== 'group' && <>
+        {element.type !== 'figure' && <Segmented label="Pen" options={PENS} value={element.pen ?? Pen.Sketch}
+          onChange={(pen) => onChange({ ...element, pen })} />}
         <span className="hint">Line colour · {element.stroke ?? 'ink'}</span>
         <Swatches label="Line colour" allowNone={FILL_TYPES.has(element.type)} value={element.stroke ?? 'ink'}
           onChange={(stroke) => onChange({ ...element, stroke })} />

@@ -2,7 +2,7 @@ import rough from 'roughjs';
 import { svgPathProperties } from 'svg-path-properties';
 import type { Options } from 'roughjs/bin/core.js';
 import type { RoughGenerator } from 'roughjs/bin/generator.js';
-import type { ElementAnimation, FigureEl, Morph, MorphShape, Project, Scene, SceneElement, ShapeElement } from './types.ts';
+import type { ElementAnimation, FigureEl, Morph, MorphShape, PenName, Project, Scene, SceneElement, ShapeElement } from './types.ts';
 import { bounds } from './geometry.ts';
 import type { Bounds } from './geometry.ts';
 import { resolveColor } from './palette.ts';
@@ -10,6 +10,7 @@ import { animationTiming } from './timing.ts';
 import { cueAt } from './subtitles.ts';
 import { captionSvg } from './caption.ts';
 import { fillOptions } from './hatch.ts';
+import { inkStroke, Pen, penOptions } from './ink.ts';
 import { elementEnd, offsetElement } from './animation.ts';
 import { cameraAt, cameraTransform } from './camera.ts';
 import { canMorph, morphOutline } from './outline.ts';
@@ -102,7 +103,7 @@ function shapePainter(e: ShapeElement, seed: number): Painter {
     return p=>`<g opacity="${p}">${text}${isSeeThrough(p)?layerBox(e):''}</g>`;
   }
   const g=(rough as unknown as {generator:()=>RoughGenerator}).generator();
-  const opts: Options={seed,stroke:resolveColor(e.stroke,'#222'),fill:resolveColor(e.fill),...fillOptions(e),strokeWidth:e.width??3,roughness:e.rough??1.2};
+  const opts: Options={seed,stroke:resolveColor(e.stroke,'#222'),fill:resolveColor(e.fill),...fillOptions(e),strokeWidth:e.width??3,roughness:e.rough??1.2,...penOptions(e.pen)};
   let drawings;
   switch(e.type){
     case 'rect':drawings=[g.rectangle(e.x,e.y,e.w,e.h,opts)];break;
@@ -115,7 +116,7 @@ function shapePainter(e: ShapeElement, seed: number): Painter {
       drawings=[g.line(x1,y1,x2,y2,opts),...[angle+Math.PI-Math.PI/7,angle+Math.PI+Math.PI/7].map(a=>g.line(x2,y2,x2+22*Math.cos(a),y2+22*Math.sin(a),opts))];break;
     }
   }
-  return tracedPaths(g,drawings);
+  return outlinePaths(g,drawings,e.pen,seed);
 }
 
 // Rough drawings as SVG paths: lines trace in with the dash offset, fills fade in late.
@@ -124,6 +125,20 @@ function tracedPaths(g: RoughGenerator, drawings: ReturnType<RoughGenerator['lin
   return progress=>paths.map(p=>`<path d="${p.d}" stroke="${xml(p.stroke)}" stroke-width="${p.strokeWidth}" fill="${xml(p.fill??'none')}" ${p.fill&&p.fill!=='none'
     ?`fill-opacity="${clamp((progress-0.4)/0.6)}"`
     :`stroke-dasharray="${p.length}" stroke-dashoffset="${p.length*(1-progress)}"`}/>`).join('');
+}
+
+function outlinePaths(g: RoughGenerator, drawings: ReturnType<RoughGenerator['line']>[], pen: PenName | undefined, seed: number): Painter {
+  return pen===Pen.Ink?inkPaths(g,drawings,seed):tracedPaths(g,drawings);
+}
+
+// Ink: rough.js still draws the fill; its line becomes a brush stroke that grows.
+function inkPaths(g: RoughGenerator, drawings: ReturnType<RoughGenerator['line']>[], seed: number): Painter {
+  const parts=drawings.flatMap((d,i)=>{
+    const fill=tracedPaths(g,[{...d,sets:d.sets.filter(s=>s.type!=='path')}]);
+    const lines=g.toPaths({...d,sets:d.sets.filter(s=>s.type==='path')}).map(p=>({color:xml(p.stroke),ink:inkStroke(p.d,p.strokeWidth,seed+i)}));
+    return [{fill,lines}];
+  });
+  return (progress,time)=>parts.map(({fill,lines})=>fill(progress,time)+lines.map(({color,ink})=>`<path d="${ink(progress)}" fill="${color}"/>`).join('')).join('');
 }
 
 // Morph: the shape until the window, then its outline eased into the target's
@@ -137,9 +152,9 @@ function morphPainter(e: ShapeElement, m: Morph, seed: number): Painter {
     if(time>=m.start+m.duration){return after(progress,time,erasing);}
     const u=easeInOut((time-m.start)/m.duration);
     const look: MorphShape=u<0.5?(e as MorphShape):m.to;
-    const opts: Options={seed,stroke:resolveColor(look.stroke,'#222'),fill:resolveColor(look.fill),...fillOptions(look),strokeWidth:look.width??3,roughness:look.rough??1.2};
+    const opts: Options={seed,stroke:resolveColor(look.stroke,'#222'),fill:resolveColor(look.fill),...fillOptions(look),strokeWidth:look.width??3,roughness:look.rough??1.2,...penOptions(look.pen)};
     const {points,closed}=morphOutline(e,m.to,u);
-    return tracedPaths(g,[closed?g.polygon(points,opts):g.linearPath(points,opts)])(progress,time);
+    return outlinePaths(g,[closed?g.polygon(points,opts):g.linearPath(points,opts)],look.pen,seed)(progress,time);
   };
 }
 

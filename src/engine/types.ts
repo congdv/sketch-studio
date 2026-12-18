@@ -50,6 +50,9 @@ export interface BackgroundMusic extends SceneAudio {
 // rough.js fill patterns; undefined means solid.
 export type FillStyle = 'hachure' | 'solid' | 'zigzag' | 'cross-hatch' | 'dots' | 'dashed' | 'zigzag-line';
 
+// What the outline is drawn with (see ink.ts); undefined means sketch.
+export type PenName = 'sketch' | 'ink';
+
 interface Style {
   sound?: ShapeSound;
   animation?: ElementAnimation;
@@ -65,6 +68,7 @@ interface Style {
   hachureGap?: number;
   width?: number;
   rough?: number;
+  pen?: PenName;
 }
 
 export type RectEl = Style & { type: "rect"; x: number; y: number; w: number; h: number };

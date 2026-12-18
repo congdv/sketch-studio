@@ -3,6 +3,7 @@ import { bounds, moveElement, resizeElement, type Bounds } from './geometry.ts';
 import { elementAnimations } from './timeline.ts';
 import { parseAnimation } from './animation.ts';
 import { MAX_GAP, MIN_GAP, isFillStyle } from './hatch.ts';
+import { isPen } from './ink.ts';
 import { canMorph } from './outline.ts';
 import { parseShapeSound } from './soundSettings.ts';
 
@@ -43,6 +44,13 @@ function fillPattern(e: Record<string, unknown>) {
   };
 }
 
+// Optional pen of a part.
+function penField(value: unknown) {
+  if (value === undefined) { return {}; }
+  if (!isPen(value)) { throw new Error('Unknown pen'); }
+  return { pen: value };
+}
+
 // A morph target must itself be a valid outline shape; it keeps no timing.
 function morphTarget(a: ElementAnimation | undefined): ElementAnimation | undefined {
   if (!a?.morph) { return a; }
@@ -76,6 +84,7 @@ function shape(value: unknown): ShapeElement {
     ...(e.width !== undefined ? { width: number(e.width, 'Stroke width', 0, 100) } : {}),
     ...(e.rough !== undefined ? { rough: number(e.rough, 'Roughness', 0, 10) } : {}),
     ...fillPattern(e),
+    ...penField(e.pen),
   };
   switch (e.type) {
     case 'rect': return { ...style, type: 'rect', x: n('x'), y: n('y'), w: positive('w'), h: positive('h') };
@@ -181,7 +190,7 @@ function flatten(g: GroupEl): ShapeElement[] {
       case 'rect': {
         if (!turned) { const [x, y] = map([part.x, part.y]); return { ...part, ...width(part.width), x, y, w: part.w * g.scale, h: part.h * g.scale }; }
         const corners: Point[] = [[part.x, part.y], [part.x + part.w, part.y], [part.x + part.w, part.y + part.h], [part.x, part.y + part.h]];
-        return { type: 'polygon', stroke: part.stroke, fill: part.fill, fillStyle: part.fillStyle, hachureAngle: part.hachureAngle, hachureGap: part.hachureGap, rough: part.rough, ...width(part.width), points: corners.map(map) };
+        return { type: 'polygon', stroke: part.stroke, fill: part.fill, fillStyle: part.fillStyle, hachureAngle: part.hachureAngle, hachureGap: part.hachureGap, rough: part.rough, pen: part.pen, ...width(part.width), points: corners.map(map) };
       }
       case 'ellipse': {
         if (!turned) { const [cx, cy] = map([part.cx, part.cy]); return { ...part, ...width(part.width), cx, cy, w: part.w * g.scale, h: part.h * g.scale }; }
@@ -189,7 +198,7 @@ function flatten(g: GroupEl): ShapeElement[] {
           const a = i / CIRCLE_POINTS * Math.PI * 2;
           return [part.cx + part.w / 2 * Math.cos(a), part.cy + part.h / 2 * Math.sin(a)] as Point;
         });
-        return { type: 'polygon', stroke: part.stroke, fill: part.fill, fillStyle: part.fillStyle, hachureAngle: part.hachureAngle, hachureGap: part.hachureGap, rough: part.rough, ...width(part.width), points: ring.map(map) };
+        return { type: 'polygon', stroke: part.stroke, fill: part.fill, fillStyle: part.fillStyle, hachureAngle: part.hachureAngle, hachureGap: part.hachureGap, rough: part.rough, pen: part.pen, ...width(part.width), points: ring.map(map) };
       }
     }
   });
