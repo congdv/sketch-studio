@@ -19,14 +19,15 @@ On a fresh start, start with the blank project. Add a scene, draw a shape, set i
 
 ## Data and optional services
 
-Back up both `studio-data/` (projects, components and voice settings) and `.studio-media/` (recordings, exports and optional YouTube credentials). Keep both out of Git.
+Back up both `studio-data/` (projects, components and voice settings) and `.studio-media/` (recordings and exports). Keep both out of Git.
 
 Drawing and rendering need no AI account. The page requests Nunito from Google Fonts. Optional features include
 
 - Component generation via a signed-in Codex or Claude Code CLI on PATH. Prompts and drawing context go to the provider.
 - Cloud narration via `OPENAI_API_KEY` in an ignored `.env.local` file. Restart the server after changes. Provider charges may apply.
 - Local voice synthesis via a separate F5-TTS installation. Set `F5_TTS_PYTHON` to its Python executable. Use voices you have permission to use and check model terms separately.
-- [Scheduled YouTube uploads](docs/youtube-upload.md) via the Studio CLI.
+
+For manual publishing, use `npm run studio -- thumbnail <project>` and `npm run studio -- srt <project>` to generate a PNG thumbnail and SRT captions locally.
 
 ## Development
 
