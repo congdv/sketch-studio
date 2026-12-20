@@ -13,7 +13,7 @@ Describe a video to **Codex, ChatGPT or Claude**. Get an editable project with s
 Install [Node.js 24](https://nodejs.org/en/download) with npm and [Git](https://git-scm.com/downloads). Open Terminal or PowerShell and run these commands one at a time.
 
 ```sh
-git clone --branch dev https://github.com/congdv/sketch-studio.git
+git clone https://github.com/congdv/sketch-studio.git
 cd sketch-studio
 npm run setup
 npm run dev
