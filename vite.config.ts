@@ -10,5 +10,5 @@ export default defineConfig(({mode})=>{
   if(env.OPENAI_API_KEY){process.env.OPENAI_API_KEY=env.OPENAI_API_KEY;}
   // Local cloned voice (F5-TTS): which Python to run it with, and an optional device.
   for(const key of ['F5_TTS_PYTHON','F5_DEVICE']){if(env[key]){process.env[key]=env[key];}}
-  return {plugins:[react(),agentApi(),mediaApi(),storageApi()],server:{watch:{ignored:['**/.studio-media/**','**/studio-data/**']}}};
+  return {plugins:[react(),agentApi(),mediaApi(),storageApi()],server:{watch:{ignored:['**/.venv-f5/**','**/.studio-media/**','**/studio-data/**']}}};
 })

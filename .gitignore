@@ -46,3 +46,6 @@ client_secret*.json
 *.m4a
 *.wav
 !/public/sounds/*.wav
+
+# Optional local voice environment
+/.venv-f5/

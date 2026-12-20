@@ -1,15 +1,15 @@
 import { access, readFile, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { FFMPEG } from '../media/process.ts';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import type { SceneAudio } from '../../src/engine/types.ts';
 import { AUDIO_DIR, readAudio, saveAudio } from '../media/audio.ts';
 import { jsonWorker, type Worker } from './worker.ts';
+import { voicePython } from './python.ts';
 
 // Cloned voice: the user's local F5-TTS speaks a sentence in the style of a reference clip.
-//   F5_TTS_PYTHON  Python with f5-tts installed (default ~/Projects/f5-tts/.venv/bin/python)
+//   F5_TTS_PYTHON  Python with f5-tts installed (overrides the managed environment)
 //   F5_DEVICE      cpu or mps, if the default device misbehaves
 
-const PYTHON = () => process.env.F5_TTS_PYTHON || join(homedir(), 'Projects', 'f5-tts', '.venv', 'bin', 'python');
 const SCRIPT = resolve('server/voice/f5_worker.py');
 const LINE_TIMEOUT_MS = 240_000;
 const MAX_TEXT = 1000;
@@ -22,12 +22,15 @@ let shared: Worker | null = null;
 
 // One worker for the whole server, so the model loads once.
 function defaultWorker(): Worker {
-  shared ??= jsonWorker(PYTHON(), ['-I', '-u', SCRIPT]);
+  const python = voicePython();
+  if (!python) { throw new Error('Run npm run setup -- --f5 and restart Studio.'); }
+  const env = { ...process.env, PATH: dirname(FFMPEG) + delimiter + process.env.PATH };
+  shared ??= jsonWorker(python, ['-I', '-u', SCRIPT], env);
   return shared;
 }
 
 export async function cloneStatus(): Promise<{ available: boolean; python: string }> {
-  const python = PYTHON();
+  const python = voicePython();
   try { await access(python); return { available: true, python }; }
   catch { return { available: false, python }; }
 }

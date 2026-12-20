@@ -85,7 +85,7 @@ export function VoiceEditor({ scene, sceneIndex, titles, voice, onScene, onGoSce
         onClick={() => onGoScene(i)}><b>{i + 1}</b><span>{t}</span></button>)}
     </div>
 
-    {available === false && <p className="error">F5-TTS was not found. Set F5_TTS_PYTHON in .env.local to the Python that has f5-tts installed, then restart Studio.</p>}
+    {available === false && <p className="error">Run npm run setup -- --f5 in the project folder, then restart Studio. For an existing installation, set F5_TTS_PYTHON in .env.local.</p>}
 
     <Card title={<><MicIcon /> Script · scene {sceneIndex + 1}</>}>
       <textarea className="textarea" rows={3} aria-label="Narration script" value={scene.narration ?? ''} disabled={busy}
