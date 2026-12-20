@@ -59,12 +59,12 @@ async function setup() {
     }
   }
   setupSkills();
-  console.log('Editor ready. Start it with npm run dev.');
+  console.log('Editor ready. Create a video folder with npm run studio -- init "../My Videos", then start the editor there with node .sketch-studio/run.mjs dev');
   if (choice === 'skip' || (choice === 'ask' && !await askVoice())) { return; }
   const { loadEnv } = await import('vite');
   const env = loadEnv('development', process.cwd(), '');
   installVoice(env.F5_TTS_PYTHON);
-  console.log('Local voice ready. First use downloads model weights. Start or restart Studio with npm run dev.');
+  console.log('Local voice ready. First use downloads model weights. Restart the editor from your video folder.');
 }
 
 setup().catch((error: Error) => {
