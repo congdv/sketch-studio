@@ -1,3 +1,4 @@
+import { formatLimits, videoFormat } from './format.ts';
 import type { DrawingComponent, ElementAnimation, Project, Scene, SceneElement } from './types.ts';
 import { parseComponent, placeComponent } from './components.ts';
 import { DEFAULT_ANIMATION, sceneDuration } from './timeline.ts';
@@ -142,4 +143,30 @@ export function addBlankScene(project: Project): Project {
 export function removeScene(project: Project, index: number): Project {
   if (project.scenes.length < 2) { throw new Error("Can't delete the last scene"); }
   return { ...project, scenes: project.scenes.filter((_, i) => i !== index) };
+}
+
+// A chat reply combines the script and drawings in one document. Never trust a supplied project ID.
+export function parseChatDraft(source: string, library: DrawingComponent[] = []): Project {
+  let value: unknown;
+  try {
+    value = JSON.parse(source.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+  } catch { throw new Error('Paste the complete JSON reply without commentary.'); }
+  const script = parseScript(value);
+  if (!script.name.trim()) { throw new Error('Give the project a name.'); }
+  const raw = (value as { scenes: Record<string, unknown>[] }).scenes;
+  for (const [i, s] of raw.entries()) {
+    if (!Array.isArray(s.elements) || !s.elements.length || s.elements.length > 200) {
+      throw new Error(`Scene ${i + 1} needs 1–200 elements.`);
+    }
+  }
+  const drawings = parseSketch(script, value, library);
+  const base: Project = { id: crypto.randomUUID(), name: script.name, size: [...LESSON_SIZE], scenes: [] };
+  const project = applySketch(applyScript(base, script), drawings);
+  const limits = formatLimits(videoFormat(project.size));
+  if (project.scenes.reduce((sum, s) => sum + sceneDuration(s), 0) > limits.maxDuration) {
+    throw new Error('Keep the draft within 180 seconds.');
+  }
+  const parts = drawings.flat().reduce((n, e) => n + (e.type === 'group' ? e.elements.length : 1), 0);
+  if (parts > limits.maxParts) { throw new Error(`Use at most ${limits.maxParts} drawing parts.`); }
+  return project;
 }

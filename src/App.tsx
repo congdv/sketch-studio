@@ -52,6 +52,7 @@ import { canMorph, morphInto, splitMorph } from './engine/morph';
 import { ShapeList } from './components/ShapeList';
 import { MotionCard } from './components/MotionCard';
 import { Timeline } from './components/Timeline';
+import { ChatDraft } from './components/ChatDraft';
 import { LessonWizard } from './components/LessonWizard';
 import { SCENE_WRITER_ID, SceneWriter } from './components/SceneWriter';
 import { addBlankScene, removeScene } from './engine/lesson';
@@ -90,7 +91,7 @@ export default function App({ studio }: { studio: Studio }) {
   const [saver] = useState(() => startSaving(studio, (state, error) => setSave({ state, error })));
   const [draft, setDraft] = useState<Project | null>(null);
   const [generationBusy, setGenerationBusy] = useState(false);
-  const [tool, setTool] = useState<Tool>(Tool.Select);
+  const [tool, setTool] = useState<Tool>(studio.fresh ? Tool.Lesson : Tool.Select);
   const [saveError, setSaveError] = useState('');
   const [badgeMode, setBadgeMode] = useState<BadgeMode>(BadgeMode.Order);
   const [penColor, setPenColor] = useState('ink');
@@ -532,12 +533,12 @@ export default function App({ studio }: { studio: Studio }) {
     selectElement(scene.elements.length);
   }
 
-  function createProject() {
+  function createProject(p = newProject(`Project ${projects.length + 1}`)) {
     playback.stop();
     setPreviewing(false);
     setSelected(null);
-    const p = newProject(`Project ${projects.length + 1}`);
-    setProjects([...projects, p]);
+    setProjects(list => [...list, p]);
+    setTool(Tool.Select);
     setCurrentId(p.id);
     setSceneIndex(0);
   }
@@ -882,6 +883,9 @@ export default function App({ studio }: { studio: Studio }) {
         </div>}
 
         {!draft && <fieldset className="panelBody" disabled={mediaBusy} hidden={tool !== Tool.Lesson}>
+          <fieldset disabled={generationBusy} className="panelBody">
+            <ChatDraft components={components} onCreate={createProject} />
+          </fieldset>
           <LessonWizard project={project} components={components} onBusy={(working) => {
             if (working) { playback.stop(); setPreviewing(false); }
             setGenerationBusy(working);

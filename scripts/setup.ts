@@ -51,6 +51,12 @@ async function setup() {
   console.log('Installing Sketch Studio and FFmpeg…');
   run(process.execPath, [npmCli, 'ci', '--include=dev']);
   if (!checkFFmpeg()) { throw new Error('FFmpeg is unavailable. Check your download access and run npm run doctor.'); }
+  // Give both coding assistants a starting point without replacing local instructions.
+  for (const path of ['AGENTS.md', 'CLAUDE.md']) {
+    if (!existsSync(path)) {
+      writeFileSync(path, 'For video creation, review or edits, read docs/agent-workflow.md and follow its instructions.\n', { flag: 'wx' });
+    }
+  }
   console.log('Editor ready. Start it with npm run dev.');
   if (choice === 'skip' || (choice === 'ask' && !await askVoice())) { return; }
   const { loadEnv } = await import('vite');

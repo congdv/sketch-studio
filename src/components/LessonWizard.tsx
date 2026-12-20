@@ -52,7 +52,11 @@ export function LessonWizard({ project, components, onBusy, onProject }: Props) 
   useEffect(() => { latest.current = project; }, [project]);
 
   useEffect(() => {
-    void getAgents().then(setAgents).catch((e: Error) => setError(e.message));
+    void getAgents().then(available => {
+      setAgents(available);
+      if (!available.claude && available.codex) { setWriter('codex'); }
+      if (!available.codex && available.claude) { setSketcher('claude'); }
+    }).catch((e: Error) => setError(e.message));
     return () => { abort.current?.abort(); };
   }, []);
 
@@ -123,15 +127,15 @@ export function LessonWizard({ project, components, onBusy, onProject }: Props) 
   return <>
     <div>
       <div className="panelSub">{hasWords ? 'Step 2 of 2 · check the words, then sketch' : 'Step 1 of 2 · write the script'}</div>
-      <h2 className="panelTitle">✦ AI · {project.name}</h2>
+      <h2 className="panelTitle">Generate in Studio · {project.name}</h2>
     </div>
 
     <Card title={hasWords ? 'Write a new script' : 'What is it about?'}>
       <textarea className="textarea" rows={3} aria-label="Lesson topic" value={topic} disabled={busy} maxLength={8000}
-        placeholder={project.name} onChange={(e) => setTopic(e.target.value)} />
+        placeholder="How do bees find flowers?" onChange={(e) => setTopic(e.target.value)} />
       {picker('Script written by', writer, setWriter)}
-      <Button variant={hasWords ? Variant.Ghost : Variant.Primary} className="wide" disabled={busy || missing(writer) || !(topic.trim() || project.name.trim())}
-        onClick={() => draft(topic.trim() || project.name)}>✦ Write script</Button>
+      <Button variant={hasWords ? Variant.Ghost : Variant.Primary} className="wide" disabled={busy || missing(writer) || !topic.trim()}
+        onClick={() => draft(topic.trim())}>✦ Write script</Button>
       <span className="hint">Scenes, captions and narration go straight into this project. Review them before anything is drawn.</span>
     </Card>
 

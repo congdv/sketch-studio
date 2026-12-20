@@ -49,3 +49,7 @@ client_secret*.json
 
 # Optional local voice environment
 /.venv-f5/
+
+# Local coding assistant instructions created by setup
+/AGENTS.md
+/CLAUDE.md

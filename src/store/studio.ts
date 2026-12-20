@@ -11,7 +11,7 @@ const SAVE_DELAY_MS = 400;
 export const SaveState = { Saved: 'saved', Saving: 'saving', Failed: 'failed' } as const;
 export type SaveState = typeof SaveState[keyof typeof SaveState];
 
-export interface Studio { projects: Project[]; components: DrawingComponent[]; currentId: string }
+export interface Studio { fresh?: boolean; projects: Project[]; components: DrawingComponent[]; currentId: string }
 
 async function request(path: string, method: string, body?: unknown) {
   const response = await fetch(`${API}${path}`, { method,
@@ -41,7 +41,7 @@ export async function loadStudio(): Promise<Studio> {
   const project = newProject('Untitled');
   await request(`/projects/${project.id}`, 'PUT', project);
   await request('/state', 'PUT', { currentId: project.id });
-  return { projects: [project], components: validComponents(data.components), currentId: project.id };
+  return { fresh: true, projects: [project], components: validComponents(data.components), currentId: project.id };
 }
 
 // Debounced writer for one folder: writes edited items, deletes removed ones.

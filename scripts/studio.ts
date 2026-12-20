@@ -1,12 +1,13 @@
 // Sketch Studio from the command line, for agents and people:
 //   npm run studio -- <command> [project] [options]
-// Reads studio-data/ directly. Only `voice` writes, and the open Studio page
+// Reads studio-data/ directly. `create` and `voice` write projects, and the open Studio page
 // picks that up by itself (live sync).
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { readStudio } from '../server/storage/files.ts';
+import { parseChatDraft } from '../src/engine/lesson.ts';
+import { Collection, DATA_DIR, readStudio, writeItem } from '../server/storage/files.ts';
 import { exportProject } from '../server/media/validate.ts';
 import { readAudio } from '../server/media/audio.ts';
 import { MEDIA_ROOT } from '../server/media/process.ts';
@@ -23,6 +24,7 @@ import { previewHeight } from '../src/engine/format.ts';
 
 const HELP = `Sketch Studio CLI
 
+  npm run studio -- create <file.json>            save a chat draft as a new project and print its id
   npm run studio -- projects                       list projects
   npm run studio -- scenes <project>               scenes: length, shapes, narration, CC, voice
   npm run studio -- components                     library components to reuse (name, size)
@@ -185,6 +187,14 @@ async function main(argv: string[]): Promise<number> {
 
   const { projects, components } = await load();
   switch (command) {
+    case 'create': {
+      if (!query) { throw new UsageError('Provide a JSON draft file. See docs/chat-prompt.md'); }
+      const project = parseChatDraft(await readFile(query, 'utf8'), components);
+      exportProject(project);
+      await writeItem(DATA_DIR, Collection.Projects, project.id, project);
+      console.log(project.id);
+      return 0;
+    }
     case 'projects': listProjects(projects); return 0;
     case 'components': listComponents(components); return 0;
     case 'scenes': listScenes(findProject(projects, query)); return 0;

@@ -1,8 +1,12 @@
 # Sketch Studio
 
-Draw a scene, animate each stroke, add narration and music, and export an MP4. Sketch Studio runs in your browser and saves your work on your computer.
+Describe a video to **Codex, ChatGPT or Claude**. Get an editable project with scenes, hand-drawn artwork, captions, animation and a narration script. Open Studio in your browser to check the result, fine-tune a scene or component, add audio and export an MP4.
 
-![Sketch Studio editing a rain lesson with the scene inspector and timeline](docs/screenshots/editor.png)
+**[Watch the 81-second Short ↗](https://www.youtube.com/shorts/ejxbYPASz1A)** · [Explore the scene breakdown](docs/example.md) · [More from Sketch Me How](https://www.youtube.com/@SketchMeHow/shorts)
+
+[![Sketch Studio editing The Northern Three, with the map, scene inspector and caption timeline visible. Click to watch the Short on YouTube.](docs/screenshots/editor.png)](https://www.youtube.com/shorts/ejxbYPASz1A)
+
+*The Northern Three*, scene 4 of 7 in [Why Canada Has 10 Provinces and 3 Territories](https://www.youtube.com/shorts/ejxbYPASz1A).
 
 ## Start here
 
@@ -19,7 +23,29 @@ Setup downloads the editor dependencies and FFmpeg. Press **Enter** at the voice
 
 Open the localhost link printed in the terminal. Leave that window open while editing. Stop the server with **Ctrl+C**. Next time, open a terminal in the project folder and run just `npm run dev`.
 
-**Try your first scene.** Choose **Pen**, sketch a shape and add a caption in the right panel. Click **Play all** to preview the animation. Choose **Export → Make my Short** to render locally.
+## Create your first video with AI
+
+### Work directly in the project folder
+
+Open this folder in **Codex** or **Claude Code**. Setup adds local `AGENTS.md` and `CLAUDE.md` instructions if missing. Try this request in your assistant.
+
+> Follow docs/agent-workflow.md. Make a 30-second explainer about how rain forms. Use three scenes with editable drawings, captions and narration text. Save it in Studio, check the project and show me the preview frames.
+
+Pick the new project from the top-left menu in Studio. Press **Play all**. For the next revision, try *“In scene 2 only, make the cloud larger and delay the first raindrop by half a second.”* Saved changes appear in the open editor.
+
+[Read the agent workflow and scene editing guide](docs/agent-workflow.md)
+
+### Use ChatGPT or Claude in a browser
+
+In Studio, open **AI → Copy prompt**. Paste it into your chat, add your topic, then paste the JSON reply back into Studio and click **Create new project**. Each import creates a separate project. The assistant needs no filesystem access. [View the prompt](docs/chat-prompt.md).
+
+### Generate inside Studio
+
+With a signed-in Codex or Claude Code CLI, choose **New lesson with AI** in the project menu. Select **ChatGPT** (via Codex) or **Claude Code**, enter the topic and choose **Write script**. Review the words, then choose **Sketch it** to draw all scenes. Prompts and drawing context go to the selected provider.
+
+### Review and customize
+
+Select a scene in the timeline to change a caption, position a drawing or adjust its timing. Select **Edit component** to change a single placed copy. Use **Voice** for narration and **Export → Make my Short** for a local MP4. You can also start manually with **Pen** or **Shape**.
 
 ## Optional local voice cloning
 
@@ -56,7 +82,6 @@ Run `npm run doctor` in the project folder. It checks Node, editor packages and 
 
 ## Other optional tools
 
-- **AI drawing** uses a signed-in Codex or Claude Code CLI on your PATH. Prompts and drawing context go to the selected provider.
 - **Cloud narration** uses `OPENAI_API_KEY`. Copy [the example settings](.env.example) to `.env.local` if you do not already have one, uncomment the setting and add your key. Provider charges may apply.
 - **Manual publishing** uses `npm run studio -- thumbnail <project>` and `npm run studio -- srt <project>` to generate a PNG thumbnail and SRT captions locally. Replace `<project>` with a project ID from `npm run studio -- projects`.
 
