@@ -1,3 +1,4 @@
+import './temporary-media.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp,rm } from 'node:fs/promises';
@@ -6,9 +7,13 @@ import { join } from 'node:path';
 import { saveAudio,readAudio,wavDuration } from '../server/media/audio.ts';
 import { encodeProject } from '../server/media/export.ts';
 import { exportProject } from '../server/media/validate.ts';
-import { FFMPEG,run } from '../server/media/process.ts';
+import { FFMPEG,MEDIA_ROOT,run } from '../server/media/process.ts';
 import { openaiVoice } from '../server/media/voice.ts';
 import type { Project } from '../src/engine/types.ts';
+
+test('media fixtures use a private temporary directory', () => {
+  assert.ok(MEDIA_ROOT.startsWith(join(tmpdir(), 'studio-test-media-')), MEDIA_ROOT);
+});
 
 function tone(){
   const samples=24000;const data=Buffer.alloc(44+samples*2);

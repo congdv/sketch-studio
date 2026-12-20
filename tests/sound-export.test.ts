@@ -1,3 +1,4 @@
+import './temporary-media.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import { encodeProject } from '../server/media/export.ts';
 import { exportProject } from '../server/media/validate.ts';
 import { FFMPEG, run } from '../server/media/process.ts';
-import { saveAudio, AUDIO_DIR } from '../server/media/audio.ts';
+import { saveAudio } from '../server/media/audio.ts';
 import { DEFAULT_ANIMATION } from '../src/engine/timeline.ts';
 import type { Project } from '../src/engine/types.ts';
 
@@ -70,7 +71,6 @@ test('effects mix with narration and looping music without dropping any layer', 
     assert.ok(effect > music + 8, 'Motion effect remains present');
   } finally {
     await rm(dir, { recursive: true, force: true });
-    await Promise.all(['wav', 'json'].map(ext => rm(join(AUDIO_DIR, `${audio.id}.${ext}`), { force: true })));
   }
 });
 
@@ -93,6 +93,5 @@ test('custom sound mixes with narration and music independently of motion sounds
     assert.ok(await level(output,2.05)<background+5,'Custom tail stops at the scene boundary');
   } finally {
     await rm(dir,{recursive:true,force:true});
-    await Promise.all(['wav','json'].map(ext=>rm(join(AUDIO_DIR,`${audio.id}.${ext}`),{force:true})));
   }
 });

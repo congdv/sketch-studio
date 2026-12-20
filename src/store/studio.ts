@@ -1,11 +1,9 @@
 import { parseComponent } from '../engine/components';
 import type { DrawingComponent, Project } from '../engine/types';
-import { loadComponents } from './components';
-import { loadCurrentId, loadProjects } from './projects';
+import { newProject } from './projects';
 import { changes } from './sync';
 
 // File-based storage through the local server (studio-data/ on disk).
-// Browser localStorage is only read once, to copy old work into files.
 
 const API = '/api/studio';
 const SAVE_DELAY_MS = 400;
@@ -31,7 +29,7 @@ function validComponents(list: unknown[]): DrawingComponent[] {
   });
 }
 
-// Load from files. The first time the folder is empty, copy in the browser's data.
+// An empty workspace starts with a blank project.
 export async function loadStudio(): Promise<Studio> {
   const data = await (await request('', 'GET')).json() as { projects: Project[]; components: unknown[]; currentId: string | null };
   if (data.projects.length) {
@@ -40,15 +38,10 @@ export async function loadStudio(): Promise<Studio> {
     return { projects, components: validComponents(data.components), currentId };
   }
 
-  const projects = loadProjects();
-  const components = loadComponents();
-  const currentId = loadCurrentId(projects);
-  await Promise.all([
-    ...projects.map((p) => request(`/projects/${encodeURIComponent(p.id)}`, 'PUT', p)),
-    ...components.map((c) => request(`/components/${encodeURIComponent(c.id)}`, 'PUT', c)),
-    request('/state', 'PUT', { currentId }),
-  ]);
-  return { projects, components, currentId };
+  const project = newProject('Untitled');
+  await request(`/projects/${project.id}`, 'PUT', project);
+  await request('/state', 'PUT', { currentId: project.id });
+  return { projects: [project], components: validComponents(data.components), currentId: project.id };
 }
 
 // Debounced writer for one folder: writes edited items, deletes removed ones.
