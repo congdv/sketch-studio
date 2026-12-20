@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { workspaceId, workspaceName } from '../workspace.ts';
 import { mkdirSync } from 'node:fs';
 import { Collection, DATA_DIR, itemFile, jsonText, readStudio, readVoice, removeItem, writeItem, writeState, writeVoice } from './files.ts';
 import { diskMemory, watchStudio, type DiskChange } from './watch.ts';
@@ -55,9 +56,12 @@ export function storageApi(dir = DATA_DIR): Plugin {
       send(403, { error: 'Local same-origin requests only' }); return;
     }
 
+    if (req.headers['x-studio-workspace'] && req.headers['x-studio-workspace'] !== workspaceId) {
+      send(409, { error: 'Workspace changed. Reopen the original workspace before editing.' }); return;
+    }
     try {
       const parts = new URL(req.url, `http://${host}`).pathname.split('/').slice(3).map(decodeURIComponent);
-      if (!parts.length && req.method === 'GET') { send(200, await readStudio(dir)); return; }
+      if (!parts.length && req.method === 'GET') { send(200, { ...await readStudio(dir), workspaceId, workspaceName }); return; }
 
       const body = async () => {
         let text = '';

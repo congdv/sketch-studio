@@ -31,7 +31,7 @@ export function ChatDraft({ components, onCreate }: Props) {
 
   return <>
     <Card title="Work with Codex or Claude Code">
-      <span className="hint">Open this folder in your assistant. Ask it to follow docs/agent-workflow.md and build your video. Pick the saved project from the top-left menu to review it here.</span>
+      <span className="hint">Open this folder in your assistant. Ask it to use the make-video skill. Pick the saved project from the top-left menu to review it here.</span>
     </Card>
     <Card title="Start in ChatGPT or Claude">
       <span className="hint">Copy the prompt, add your topic in chat, then paste the JSON reply here.</span>

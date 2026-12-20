@@ -53,3 +53,8 @@ test('studio storage is local-only and rejects ids that leave the folder', async
   assert.equal((await request(local, '{}', '/api/studio/projects/..%2Fevil', 'PUT')).status, 400);
   assert.equal((await request(local, '{}', '/api/studio/secrets/x', 'PUT')).status, 404);
 });
+
+test('stale editor requests cannot access a different workspace after a port is reused', async () => {
+  const headers = { host: 'localhost:5173', 'x-studio-workspace': 'another-folder' };
+  assert.equal((await request(headers, '{}', '/api/studio', 'GET')).status, 409);
+});

@@ -1,3 +1,4 @@
+import { bindWorkspace, workspaceFetch } from './workspace';
 import { parseComponent } from '../engine/components';
 import type { DrawingComponent, Project } from '../engine/types';
 import { newProject } from './projects';
@@ -11,10 +12,10 @@ const SAVE_DELAY_MS = 400;
 export const SaveState = { Saved: 'saved', Saving: 'saving', Failed: 'failed' } as const;
 export type SaveState = typeof SaveState[keyof typeof SaveState];
 
-export interface Studio { fresh?: boolean; projects: Project[]; components: DrawingComponent[]; currentId: string }
+export interface Studio { workspaceName?: string; fresh?: boolean; projects: Project[]; components: DrawingComponent[]; currentId: string }
 
 async function request(path: string, method: string, body?: unknown) {
-  const response = await fetch(`${API}${path}`, { method,
+  const response = await workspaceFetch(`${API}${path}`, { method,
     ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
@@ -31,17 +32,21 @@ function validComponents(list: unknown[]): DrawingComponent[] {
 
 // An empty workspace starts with a blank project.
 export async function loadStudio(): Promise<Studio> {
-  const data = await (await request('', 'GET')).json() as { projects: Project[]; components: unknown[]; currentId: string | null };
+  const data = await (await request('', 'GET')).json() as {
+    projects: Project[]; components: unknown[]; currentId: string | null; workspaceId: string; workspaceName?: string;
+  };
+  bindWorkspace(data.workspaceId);
+  const { workspaceName } = data;
   if (data.projects.length) {
     const projects = data.projects;
     const currentId = projects.some((p) => p.id === data.currentId) ? data.currentId! : projects[0].id;
-    return { projects, components: validComponents(data.components), currentId };
+    return { workspaceName, projects, components: validComponents(data.components), currentId };
   }
 
   const project = newProject('Untitled');
   await request(`/projects/${project.id}`, 'PUT', project);
   await request('/state', 'PUT', { currentId: project.id });
-  return { fresh: true, projects: [project], components: validComponents(data.components), currentId: project.id };
+  return { workspaceName, fresh: true, projects: [project], components: validComponents(data.components), currentId: project.id };
 }
 
 // Debounced writer for one folder: writes edited items, deletes removed ones.

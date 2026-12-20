@@ -1,4 +1,5 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { workspaceRoot } from '../workspace.ts';
 import { join } from 'node:path';
 
 // Studio data on disk, one pretty JSON file per item so people and agents can read it:
@@ -7,7 +8,7 @@ import { join } from 'node:path';
 //     components/<id>.json   one reusable drawing
 //     state.json             { "currentId": "<last opened project>" }
 //     voice.json             cloned-voice settings: a reference clip per rhythm
-export const DATA_DIR = join(process.cwd(), 'studio-data');
+export const DATA_DIR = join(workspaceRoot, 'studio-data');
 
 export const Collection = { Projects: 'projects', Components: 'components' } as const;
 export type Collection = typeof Collection[keyof typeof Collection];

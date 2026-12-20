@@ -1,6 +1,6 @@
 # Make videos with Codex or Claude Code
 
-Open the Sketch Studio folder in your coding assistant after running `npm run setup`. Leave `npm run dev` running in a separate terminal. Ask the assistant to read this guide if your workspace already has its own instructions.
+Open the video folder in your coding assistant. Leave `npm run dev` running in a separate terminal for live previews. Use the URL printed by this workspace when working with voice.
 
 > Create a 30-second project called “Where does rain come from?” for a curious eight-year-old. Show water evaporating, clouds forming and rain falling. Draw each step with editable shapes. Write the narration but leave audio for later. Check the project and show me the three finished frames.
 
@@ -20,9 +20,10 @@ When asked to make a video, create an editable Studio project. Keep the work in 
 > In the rain project, change only scene 2. Make the cloud larger and have the raindrops appear after the cloud. Keep my edits to scenes 1 and 3, the narration and the audio.
 
 - Run `npm run studio -- scenes <id>`. Read the latest `studio-data/projects/<id>.json` before editing. Confirm the target if multiple projects match. Wait for any browser saves to finish.
-- Use the saved project schema in `src/engine/types.ts`. Saved durations and animation starts use **milliseconds**. Change only the requested fields. Preserve the project ID, unrelated scenes, sound settings, subtitle cues and existing media references. If changed narration makes audio stale, flag it for review.
+- Run `npm run studio -- schema` for the saved project types. Saved durations and animation starts use **milliseconds**. Change only the requested fields. Preserve the project ID, unrelated scenes, sound settings, subtitle cues and existing media references. If changed narration makes audio stale, flag it for review.
 - A placed component is a group with its own elements. Change that copy for a local edit. Edit a shared library file only when explicitly requested. Inspect later scenes that inherit a changed drawing.
-- Validate the result with `exportProject` from `server/media/validate.ts`. If the original changed on disk while you worked, reread and reconcile before writing. Use `writeItem(DATA_DIR, Collection.Projects, project.id, project)` from `server/storage/files.ts` for an atomic save. Do not run `create` for a revision.
+- Save the proposed JSON to a temporary sibling ending in `.tmp` beside the intended project file. Run `npm run studio -- validate <temp-file>` before replacing the project. If the original changed on disk while you worked, reread and reconcile. Check the ID matches the target, then atomically rename the temporary file to `studio-data/projects/<id>.json`. Do not run `create` for a revision.
+- For a new native project, use a fresh UUID and the same validation procedure. Create `studio-data/projects/` if missing. Never replace an unrelated project.
 
 ### Review before handing off
 
@@ -43,5 +44,3 @@ Inspect the PNGs at the paths printed by the CLI. Check legibility, overlaps, dr
 - **One component** — select a placed component and choose **Edit component**. This edits just that copy. Use **Library** for reusable artwork.
 - **Another scene** — click the sparkle beside the timeline to add a scene with AI. **Sketch it** in the full lesson wizard redraws every scene.
 - **Final check** — wait for **Saved** before asking the assistant for another revision. Play the whole project once before exporting.
-
-[See a finished example](example.md) · [Back to setup](../README.md)

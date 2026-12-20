@@ -1,8 +1,9 @@
+import { workspaceFetch } from './workspace';
 import type { SceneAudio } from '../engine/types';
 
 export interface ExportJob{id:string;status:'rendering'|'complete'|'failed'|'cancelled';progress:number;error?:string;duration:number;name:string}
 export async function mediaRequest<T>(path:string,options?:RequestInit):Promise<T>{
-  const response=await fetch(`/api/media${path}`,options);const data=await response.json();
+  const response=await workspaceFetch(`/api/media${path}`,options);const data=await response.json();
   if(!response.ok){throw new Error(data.error??'Media operation failed');}return data;
 }
 export async function uploadAudio(data:Blob,name:string,source:'upload'|'recording'|'music',signal:AbortSignal):Promise<SceneAudio>{

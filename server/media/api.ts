@@ -1,4 +1,5 @@
 import type { IncomingMessage,ServerResponse } from 'node:http';
+import { workspaceId } from '../workspace.ts';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -43,6 +44,9 @@ export function mediaApi():Plugin{
     if(!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)||(req.headers.origin&&req.headers.origin!==`http://${host}`)){
       json(403,{error:'Local same-origin requests only'});return;
     }
+    if(req.headers['x-studio-workspace'] && req.headers['x-studio-workspace']!==workspaceId){
+      json(409,{error:'Workspace changed. Reopen the original workspace before editing.'});return;
+    }
     const path=new URL(req.url,`http://${host}`).pathname;
     const controller=new AbortController();res.on('close',()=>controller.abort());
     try{
@@ -66,7 +70,7 @@ export function mediaApi():Plugin{
         json(200,{audio:await joinMany(input.ids,input.gap,String(input.name??'Narration').slice(0,120),controller.signal)});return;
       }
       // Cloned voice (local F5-TTS): status, then one sentence per request.
-      if(req.method==='GET'&&path==='/api/media/clone'){json(200,await cloneStatus());return;}
+      if(req.method==='GET'&&path==='/api/media/clone'){json(200,{...await cloneStatus(),workspaceId});return;}
       if(req.method==='POST'&&path==='/api/media/clone'){
         if(!req.headers['content-type']?.startsWith('application/json')){throw new Error('JSON required');}
         const input=JSON.parse((await body(req)).toString());

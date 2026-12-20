@@ -16,18 +16,22 @@ Install [Node.js 24](https://nodejs.org/en/download) with npm and [Git](https://
 git clone https://github.com/congdv/sketch-studio.git
 cd sketch-studio
 npm run setup
-npm run dev
+npm run studio -- init "../My Videos"
+cd "../My Videos"
+node .sketch-studio/run.mjs dev
 ```
 
 Setup downloads the editor dependencies and FFmpeg. Press **Enter** at the voice prompt to skip local voice cloning. The editor works without an AI account. You can still record, import audio and export videos. Setup refreshes `node_modules` using `npm ci`, so stop a running server before rerunning it.
 
-Open the localhost link printed in the terminal. Leave that window open while editing. Stop the server with **Ctrl+C**. Next time, open a terminal in the project folder and run just `npm run dev`.
+Open **My Videos** in Codex or Claude Code. Open the localhost link printed in the terminal to review changes. Stop the editor with **Ctrl+C**. Next time, run just `node .sketch-studio/run.mjs dev` from that video folder.
+
+Use any new or existing folder in place of `../My Videos`. One Studio installation can serve several independent workspaces. Keep the installation on disk. To continue working inside the application checkout, use `npm run dev` there as before. [Workspace guide](docs/workspaces.md)
 
 ## Create your first video with AI
 
 ### Work directly in the project folder
 
-Run `npm run setup` once, then open this folder in **Codex** or **Claude Code**. Setup installs four project skills for both assistants. If Studio is already installed, run `npm run skills` to add or refresh them without reinstalling dependencies.
+Workspace initialization installs four skills for both assistants. Open the video folder in a new assistant session to discover them.
 
 | Task | Codex | Claude Code |
 | --- | --- | --- |
@@ -58,12 +62,13 @@ Select a scene in the timeline to change a caption, position a drawing or adjust
 
 ## Optional local voice cloning
 
-Install Python **3.11 or 3.12** with `venv` and pip. Allow several GB for packages and model files. Answer **y** during setup or run the following from the project folder.
+In the application checkout, install Python **3.11 or 3.12** with `venv` and pip. Allow several GB for packages and model files. Answer **y** during setup or run the following from the application checkout.
 
 ```sh
 npm run setup -- --f5
-npm run dev
 ```
+
+Restart the editor from your video workspace.
 
 Setup creates an ignored `.venv-f5` folder and installs PyTorch, torchaudio and F5-TTS there. Studio finds it automatically. The import check can take a minute. The first generation downloads model weights, so keep an internet connection available.
 
@@ -79,7 +84,7 @@ Already have F5-TTS installed? Set `F5_TTS_PYTHON` to the full path of its Pytho
 
 ## Check your installation
 
-Run `npm run doctor` in the project folder. It checks Node, editor packages and FFmpeg. Optional features can stay disabled. The checks do not generate speech, validate API keys or sign you in.
+Run `npm run doctor` in the application checkout. It checks Node, editor packages and FFmpeg. Optional features can stay disabled. The checks do not generate speech, validate API keys or sign you in.
 
 | Problem | What to try |
 | --- | --- |
@@ -91,8 +96,8 @@ Run `npm run doctor` in the project folder. It checks Node, editor packages and 
 
 ## Other optional tools
 
-- **Cloud narration** uses `OPENAI_API_KEY`. Copy [the example settings](.env.example) to `.env.local` if you do not already have one, uncomment the setting and add your key. Provider charges may apply.
-- **Manual publishing** uses `npm run studio -- thumbnail <project>` and `npm run studio -- srt <project>` to generate a PNG thumbnail and SRT captions locally. Replace `<project>` with a project ID from `npm run studio -- projects`.
+- **Cloud narration** uses `OPENAI_API_KEY`. In the application checkout, copy [the example settings](.env.example) to `.env.local` if you do not already have one, uncomment the setting and add your key. Provider charges may apply.
+- **Manual publishing** uses `node .sketch-studio/run.mjs thumbnail <project>` and `node .sketch-studio/run.mjs srt <project>` to generate a PNG thumbnail and SRT captions locally. Replace `<project>` with a project ID from `node .sketch-studio/run.mjs projects`.
 
 ## Your files
 

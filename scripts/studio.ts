@@ -5,9 +5,12 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { workspaceText } from '../src/engine/workspace.ts';
+import { workspaceRoot } from '../server/workspace.ts';
+import { initWorkspace } from './workspace.ts';
 import { parseArgs } from 'node:util';
 import { parseChatDraft } from '../src/engine/lesson.ts';
-import { Collection, DATA_DIR, readStudio, writeItem } from '../server/storage/files.ts';
+import { Collection, DATA_DIR, itemFile, readStudio, writeItem } from '../server/storage/files.ts';
 import { exportProject } from '../server/media/validate.ts';
 import { readAudio } from '../server/media/audio.ts';
 import { MEDIA_ROOT } from '../server/media/process.ts';
@@ -24,6 +27,10 @@ import { previewHeight } from '../src/engine/format.ts';
 
 const HELP = `Sketch Studio CLI
 
+  npm run studio -- init <folder>                 prepare a separate video workspace with local skills
+  npm run studio -- dev                           start Studio for this workspace
+  npm run studio -- schema                        show the saved project types for detailed edits
+  npm run studio -- validate <file.json>          check a native project file without saving it
   npm run studio -- create <file.json>            save a chat draft as a new project and print its id
   npm run studio -- projects                       list projects
   npm run studio -- scenes <project>               scenes: length, shapes, narration, CC, voice
@@ -123,7 +130,7 @@ async function frames(p: Project, options: { scene?: string; at?: string; width?
     throw new UsageError(`--scene must be 1–${p.scenes.length} or all`);
   }
 
-  const folder = resolve(all && options.out ? options.out : FRAMES_DIR);
+  const folder = resolve(workspaceRoot, all && options.out ? options.out : FRAMES_DIR);
   await mkdir(folder, { recursive: true });
   for (const n of numbers) {
     const entry = timeline.scenes[n - 1];
@@ -132,7 +139,7 @@ async function frames(p: Project, options: { scene?: string; at?: string; width?
     if (!Number.isFinite(at) || at < 0) { throw new UsageError('--at must be seconds inside the scene'); }
     const png = await renderPng(timeline.frame(entry.offset + at, width, height));
     const name = `${p.id}-scene${n}${options.at === undefined ? '' : `-${options.at}s`}.png`;
-    const file = !all && options.out ? resolve(options.out) : join(folder, name);
+    const file = !all && options.out ? resolve(workspaceRoot, options.out) : join(folder, name);
     await writeFile(file, png);
     console.log(file);
   }
@@ -140,7 +147,7 @@ async function frames(p: Project, options: { scene?: string; at?: string; width?
 
 // Where publishing files for a project go unless --out says otherwise.
 async function publishPath(p: Project, file: string, out?: string): Promise<string> {
-  const path = resolve(out ?? join(PUBLISH_DIR, fileSlug(p.name), file));
+  const path = resolve(workspaceRoot, out ?? join(PUBLISH_DIR, fileSlug(p.name), file));
   await mkdir(dirname(path), { recursive: true });
   return path;
 }
@@ -183,13 +190,42 @@ async function main(argv: string[]): Promise<number> {
     scene: { type: 'string' }, at: { type: 'string' }, title: { type: 'string' }, focus: { type: 'string' }, width: { type: 'string' }, out: { type: 'string' }, url: { type: 'string' },
   } });
   const [command, query] = positionals;
-  if (!command || command === 'help') { console.log(HELP); return 0; }
+  const help = process.env.STUDIO_WORKSPACE ? workspaceText(HELP) : HELP;
+  if (!command || command === 'help') { console.log(help); return 0; }
+
+  if (command === 'schema') {
+    console.log(await readFile(new URL('../src/engine/types.ts', import.meta.url), 'utf8'));
+    return 0;
+  }
+  if (command === 'validate') {
+    if (!query) { throw new UsageError('Provide a saved project JSON file.'); }
+    const project = JSON.parse(await readFile(resolve(workspaceRoot, query), 'utf8')) as Project;
+    exportProject(project);
+    if (!project.id || typeof project.id !== 'string') { throw new UsageError('Project ID required'); }
+    itemFile(DATA_DIR, Collection.Projects, project.id);
+    console.log(`Valid project: ${project.id}`);
+    return 0;
+  }
+
+  if (command === 'init') {
+    if (!query || positionals.length !== 2) { throw new UsageError('Provide one workspace folder. Quote paths with spaces.'); }
+    initWorkspace(resolve(workspaceRoot, query));
+    return 0;
+  }
+  if (command === 'dev') {
+    const { createServer } = await import('vite');
+    const server = await createServer();
+    await server.listen();
+    console.log('Workspace:', workspaceRoot);
+    server.printUrls();
+    return 0;
+  }
 
   const { projects, components } = await load();
   switch (command) {
     case 'create': {
-      if (!query) { throw new UsageError('Provide a JSON draft file. See docs/chat-prompt.md'); }
-      const project = parseChatDraft(await readFile(query, 'utf8'), components);
+      if (!query) { throw new UsageError('Provide a JSON draft file. See the chat prompt guide.'); }
+      const project = parseChatDraft(await readFile(resolve(workspaceRoot, query), 'utf8'), components);
       exportProject(project);
       await writeItem(DATA_DIR, Collection.Projects, project.id, project);
       console.log(project.id);
@@ -203,13 +239,16 @@ async function main(argv: string[]): Promise<number> {
     case 'thumbnail': await thumbnail(findProject(projects, query), values); return 0;
     case 'srt': await srt(findProject(projects, query), values); return 0;
     case 'voice': return runVoice(findProject(projects, query).id, values);
-    default: throw new UsageError(`Unknown command "${command}"\n\n${HELP}`);
+    default: throw new UsageError(`Unknown command "${command}"\n\n${help}`);
   }
 }
 
-if (import.meta.main) {
-  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e: Error) => {
-    console.error(e instanceof UsageError ? e.message : `Error: ${e.message}`);
+export async function runStudio() {
+  try { process.exitCode = await main(process.argv.slice(2)); }
+  catch (e) {
+    console.error(e instanceof UsageError ? e.message : `Error: ${(e as Error).message}`);
     process.exitCode = 2;
-  });
+  }
 }
+
+if (import.meta.main) { await runStudio(); }

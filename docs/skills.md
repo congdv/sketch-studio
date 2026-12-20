@@ -1,5 +1,7 @@
 # Studio skills for Codex and Claude Code
 
+For a separate video folder, follow the [workspace guide](workspaces.md). Initializing or refreshing that folder installs both sets of skills and adapts commands to the workspace. The rest of this section covers installation **inside the application checkout**.
+
 Install Studio with `npm run setup`. This installs the four skills in the current checkout for both assistants. It also creates `AGENTS.md` and `CLAUDE.md` when absent. Existing instructions stay in place.
 
 Already set up? From the repository root run one command.
@@ -20,7 +22,7 @@ Open the checkout in your assistant. If it was already open, start a new session
 4. [Prepare publishing files](../skills/publish-video/SKILL.md) — `$publish-video Prepare a thumbnail and description for Rain Cycle. Include an SRT if the project has timed captions.` This prepares local files and leaves posting to you.
 5. [Review the process](../skills/video-retro/SKILL.md) — `$video-retro Compare the first draft of Rain Cycle with my feedback. Suggest two improvements for my next video.`
 
-Use the same examples with a slash instead of a dollar sign in Claude Code. A project ID works when titles overlap. Find it with `npm run studio -- projects`.
+Use the same examples with a slash instead of a dollar sign in Claude Code. A project ID works when titles overlap. Find it with `node .sketch-studio/run.mjs projects` in a video folder or `npm run studio -- projects` in the checkout.
 
 ## Local copies and privacy
 

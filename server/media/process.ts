@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
-import { resolve } from 'node:path';
+import { mediaRoot } from '../workspace.ts';
 import ffmpeg from 'ffmpeg-static';
 
-export const MEDIA_ROOT=resolve(process.env.STUDIO_MEDIA_DIR??'.studio-media');
+export const MEDIA_ROOT=mediaRoot;
 export const FFMPEG=ffmpeg as unknown as string;
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

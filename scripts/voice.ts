@@ -7,6 +7,7 @@
 // so edits made in the page meanwhile survive. Finished sentences are saved as they
 // arrive: stop and run again to carry on.
 
+import { workspaceId } from '../server/workspace.ts';
 import { readStudio, readVoice, writeItem, DATA_DIR } from '../server/storage/files.ts';
 import { lineKey, parseVoiceLibrary, sceneWithVoice, syncLines, voiceFor, voicePlan } from '../src/engine/voice.ts';
 import type { Project, Scene, SceneAudio, VoiceLine } from '../src/engine/types.ts';
@@ -17,7 +18,7 @@ const secs = (ms: number) => `${(ms / MS_PER_SECOND).toFixed(1)}s`;
 
 // POST to the running Studio's media API.
 async function post<T>(url: string, path: string, body: object): Promise<T> {
-  const response = await fetch(`${url}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetch(`${url}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Studio-Workspace': workspaceId }, body: JSON.stringify(body) });
   const result = await response.json().catch(() => ({})) as T & { error?: string };
   if (!response.ok) { throw new Error(result.error ?? `Studio answered ${response.status}`); }
   return result;
@@ -37,9 +38,12 @@ async function patchScene(id: string, index: number, change: (scene: Scene) => S
 }
 
 async function studioReady(url: string) {
-  let status: { available?: boolean; python?: string };
+  let status: { available?: boolean; python?: string; workspaceId?: string };
   try { status = await (await fetch(`${url}/api/media/clone`)).json() as typeof status; }
-  catch { throw new Error(`Studio isn't running at ${url}. Start it with: npm run dev`); }
+  catch { throw new Error(`Studio isn't running at ${url}. Start the editor for this workspace first.`); }
+  if (status.workspaceId !== workspaceId) {
+    throw new Error('This server belongs to another workspace. Pass --url with the URL printed by this workspace.');
+  }
   if (!status.available) { throw new Error(`F5-TTS not found at ${status.python}. Set F5_TTS_PYTHON in .env.local and restart Studio.`); }
 }
 

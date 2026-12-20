@@ -1,3 +1,4 @@
+import { workspaceText } from '../src/engine/workspace.ts';
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,11 +22,12 @@ function digest(text: string) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function installOne(dir: string, name: string) {
+function installOne(dir: string, name: string, external: boolean) {
   const folder = join(dir, name);
   const file = join(folder, 'SKILL.md');
   const marker = join(folder, '.studio-sha256');
-  const source = readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8');
+  const template = readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8');
+  const source = external ? workspaceText(template) : template;
   if (stat(folder)) {
     if (!stat(folder)?.isDirectory() || !stat(file)?.isFile() || !stat(marker)?.isFile()) { return 'preserved'; }
     const current = readFileSync(file, 'utf8');
@@ -42,7 +44,7 @@ function installOne(dir: string, name: string) {
   return 'changed';
 }
 
-export function installSkills(root: string, target = 'both') {
+export function installSkills(root: string, target = 'both', external = false) {
   if (target !== 'both' && !Object.hasOwn(targets, target)) {
     throw new Error('Usage: npm run skills -- [codex | claude | both]');
   }
@@ -55,7 +57,7 @@ export function installSkills(root: string, target = 'both') {
       result.preserved += names.length;
       continue;
     }
-    for (const name of names) { result[installOne(dir, name)]++; }
+    for (const name of names) { result[installOne(dir, name, external)]++; }
   }
   return result;
 }
