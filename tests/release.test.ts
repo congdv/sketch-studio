@@ -7,6 +7,6 @@ test('release excludes local projects, samples, backups and recordings', {
   skip: !existsSync('.git'),
 }, () => {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0');
-  const privatePath = /(^|\/)(studio-data|\.studio-media|outputs|backups|samples|branding)\/|\.(mp4|mov|mp3|m4a|webm)$|\.wav$/i;
+  const privatePath = /(^|\/)(\.agents\/skills|\.claude\/skills|studio-data|\.studio-media|outputs|backups|samples|branding)\/|\.(mp4|mov|mp3|m4a|webm)$|\.wav$/i;
   assert.deepEqual(files.filter(file => privatePath.test(file) && !file.startsWith('public/sounds/')), []);
 });

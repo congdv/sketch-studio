@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup.ts",
+    "skills": "node scripts/skills.ts",
     "doctor": "node scripts/doctor.ts",
     "test": "node --test tests/*.test.ts",
     "dev": "vite",

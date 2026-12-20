@@ -19,7 +19,7 @@ npm run setup
 npm run dev
 ```
 
-Setup downloads the editor dependencies and FFmpeg. Press **Enter** at the voice prompt to skip Python and AI entirely. You can still record, import audio and export videos. Setup refreshes `node_modules` using `npm ci`, so stop a running server before rerunning it.
+Setup downloads the editor dependencies and FFmpeg. Press **Enter** at the voice prompt to skip local voice cloning. The editor works without an AI account. You can still record, import audio and export videos. Setup refreshes `node_modules` using `npm ci`, so stop a running server before rerunning it.
 
 Open the localhost link printed in the terminal. Leave that window open while editing. Stop the server with **Ctrl+C**. Next time, open a terminal in the project folder and run just `npm run dev`.
 
@@ -27,13 +27,22 @@ Open the localhost link printed in the terminal. Leave that window open while ed
 
 ### Work directly in the project folder
 
-Open this folder in **Codex** or **Claude Code**. Setup adds local `AGENTS.md` and `CLAUDE.md` instructions if missing. Try this request in your assistant.
+Run `npm run setup` once, then open this folder in **Codex** or **Claude Code**. Setup installs four project skills for both assistants. If Studio is already installed, run `npm run skills` to add or refresh them without reinstalling dependencies.
 
-> Follow docs/agent-workflow.md. Make a 30-second explainer about how rain forms. Use three scenes with editable drawings, captions and narration text. Save it in Studio, check the project and show me the preview frames.
+| Task | Codex | Claude Code |
+| --- | --- | --- |
+| Build a video from a topic | `$make-video` | `/make-video` |
+| Check facts, drawings and export readiness | `$review-video` | `/review-video` |
+| Prepare files for manual publishing | `$publish-video` | `/publish-video` |
+| Learn from revisions and feedback | `$video-retro` | `/video-retro` |
+
+Try this in Codex, or replace `$make-video` with `/make-video` in Claude Code.
+
+> $make-video Make a 30-second explainer about how rain forms. Use three scenes with editable drawings, captions and narration text. Save it in Studio, check the project and show me the preview frames.
 
 Pick the new project from the top-left menu in Studio. Press **Play all**. For the next revision, try *“In scene 2 only, make the cloud larger and delay the first raindrop by half a second.”* Saved changes appear in the open editor.
 
-[Read the agent workflow and scene editing guide](docs/agent-workflow.md)
+[Skill installation and examples](docs/skills.md) · [Agent workflow and scene editing guide](docs/agent-workflow.md)
 
 ### Use ChatGPT or Claude in a browser
 

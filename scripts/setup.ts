@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { setupSkills } from './skills.ts';
 import { pythonCommands, voiceChoice } from '../src/engine/setup.ts';
 import { managedPython, readyFile, voiceDir } from '../server/voice/python.ts';
 import { checkFFmpeg, importF5, npmCli, supportedNode, works } from './install-tools.ts';
@@ -57,6 +58,7 @@ async function setup() {
       writeFileSync(path, 'For video creation, review or edits, read docs/agent-workflow.md and follow its instructions.\n', { flag: 'wx' });
     }
   }
+  setupSkills();
   console.log('Editor ready. Start it with npm run dev.');
   if (choice === 'skip' || (choice === 'ask' && !await askVoice())) { return; }
   const { loadEnv } = await import('vite');

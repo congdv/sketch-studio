@@ -53,3 +53,5 @@ client_secret*.json
 # Local coding assistant instructions created by setup
 /AGENTS.md
 /CLAUDE.md
+/.agents/skills/
+/.claude/skills/
